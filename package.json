@@ -2,7 +2,7 @@
   "name": "codex-companion",
   "displayName": "codex-companion",
   "description": "A companion for Codex: conversation tabs, renaming, archiving, and account usage.",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "publisher": "rmsc",
   "engines": {
     "vscode": "^1.96.2"
@@ -20,7 +20,7 @@
   "scripts": {
     "test": "node --test",
     "check": "node --check src/extension.js && node --check src/backend.js && node --check src/sessions.js && node --check src/telemetry.js && node --check src/limits.js && node --check src/usage-view.js && node --check src/panel-client.js && node --check src/editor-target.js",
-    "package": "vsce package --no-dependencies --no-rewrite-relative-links",
+    "package": "vsce package --no-dependencies --githubBranch main",
     "vscode:prepublish": "npm run check && npm test"
   },
   "contributes": {
@@ -33,9 +33,15 @@
       },
       {
         "command": "codexCompanion.new",
-        "title": "New Conversation Tab (Experimental)",
+        "title": "New Named Conversation",
         "category": "codex-companion",
         "icon": "$(add)"
+      },
+      {
+        "command": "codexCompanion.equalizeWidths",
+        "title": "Equalize Editor Widths",
+        "category": "codex-companion",
+        "icon": "$(layout-centered)"
       },
       {
         "command": "codexCompanion.search",
@@ -102,14 +108,19 @@
           "group": "navigation@1"
         },
         {
-          "command": "codexCompanion.search",
+          "command": "codexCompanion.equalizeWidths",
           "when": "view == codexCompanion.sessions",
           "group": "navigation@2"
         },
         {
-          "command": "codexCompanion.refresh",
+          "command": "codexCompanion.search",
           "when": "view == codexCompanion.sessions",
           "group": "navigation@3"
+        },
+        {
+          "command": "codexCompanion.refresh",
+          "when": "view == codexCompanion.sessions",
+          "group": "navigation@4"
         },
         {
           "command": "codexCompanion.restore",
@@ -126,7 +137,12 @@
         {
           "command": "codexCompanion.new",
           "when": "resourceScheme == openai-codex",
-          "group": "navigation"
+          "group": "navigation@1"
+        },
+        {
+          "command": "codexCompanion.equalizeWidths",
+          "when": "resourceScheme == openai-codex",
+          "group": "navigation@2"
         }
       ],
       "commandPalette": [

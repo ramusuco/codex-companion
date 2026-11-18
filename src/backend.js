@@ -1,5 +1,7 @@
 const { spawn } = require('node:child_process');
 const readline = require('node:readline');
+const path = require('node:path');
+const { readSessions } = require('./sessions');
 
 // Each short-lived connection performs metadata operations only; never starts a turn.
 async function withServer(executable, home, action) {
@@ -73,4 +75,45 @@ async function listSessions(request, limit, archived = false) {
   } while (cursor && rows.length < limit);
   return rows;
 }
-module.exports = { withServer, listSessions };
+
+async function createNamedSession(request, cwd, name) {
+  const { thread } = await request('thread/start', { cwd, ephemeral: false });
+  try {
+    await request('thread/name/set', { threadId: thread.id, name });
+  } catch (error) {
+    throw new Error(`Created conversation ${thread.id}, but could not confirm its name: ${error.message}`, { cause: error });
+  }
+  return thread.id;
+}
+
+async function listActiveSessions(request, home, limit, log = () => {}) {
+  const rows = await listSessions(request, limit);
+  const listed = new Set(rows.map(row => row.id));
+  const cutoff = rows.length >= limit ? rows[rows.length - 1].time : 0;
+  // Codex indexes names immediately, but omits empty threads from thread/list.
+  let indexed;
+  try {
+    indexed = await readSessions(path.join(home, 'session_index.jsonl'), Infinity);
+  } catch (error) {
+    log(`Could not read named conversations: ${error.message}`);
+    return rows;
+  }
+  for (const entry of indexed) {
+    if (entry.time < cutoff || rows.length - listed.size >= limit) break;
+    if (listed.has(entry.id)) continue;
+    let thread;
+    try {
+      ({ thread } = await request('thread/read', { threadId: entry.id }));
+    } catch (error) {
+      // Old index entries can outlive their rollouts.
+      if (/not found|no rollout found/i.test(error.message)) continue;
+      log(`Could not check named conversation ${entry.id}: ${error.message}`);
+      break;
+    }
+    if (thread.preview || !thread.path || path.basename(path.dirname(thread.path)) === 'archived_sessions') continue;
+    rows.push({ ...entry, title: thread.name || entry.title, rolloutPath: thread.path });
+  }
+  return rows.sort((a, b) => b.time - a.time).slice(0, limit);
+}
+
+module.exports = { withServer, listSessions, createNamedSession, listActiveSessions };

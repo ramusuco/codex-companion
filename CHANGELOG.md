@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.0
+
+- Name a conversation before opening it and return to it before sending a message.
+- Open new and selected conversations in a fresh split at the far right.
+- Equalize editor widths from the Companion toolbar.
+- Shorten the README and fix the screenshot link in the packaged extension.
+
 ## 0.8.0
 
 - Pin conversations to the top of the loaded list, remembered per workspace.

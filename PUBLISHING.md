@@ -16,7 +16,7 @@ npm test
 npm run package
 ```
 
-Output: `codex-companion-0.8.0.vsix`.
+Output: `codex-companion-0.9.0.vsix`.
 The `files` allowlist includes only runtime JavaScript, package metadata,
 README, changelog, and license. Tests, development tools, credentials and
 local Codex conversations are not included.
@@ -37,7 +37,7 @@ Conversation titles and archives are Codex data and remain intact.
 
 1. Verify the VSIX in VS Code: open two saved conversations, switch file tabs,
    rename a test conversation, archive it, and restore it.
-2. If publishing source, change the GitHub repository visibility to public.
+2. Confirm the README screenshot is available on the repository's `main` branch.
 3. Sign in to https://marketplace.visualstudio.com/manage and choose publisher
    `rmsc`. Confirm you own/have access to that publisher.
 4. Choose **New extension → Visual Studio Code** and upload the built VSIX.
@@ -61,7 +61,5 @@ releases. macOS, Linux, Remote SSH and WSL UI behavior still need manual checks.
 Official publishing reference:
 https://code.visualstudio.com/api/working-with-extensions/publishing-extension
 
-Local VSIX builds preserve relative README links so the installed extension can
-load its bundled screenshot without access to the private GitHub repository.
-Before Marketplace publication, make the screenshot publicly accessible and
-use the normal vsce link rewriting for the Marketplace web listing.
+VSIX builds rewrite relative README links against the public `main` branch so
+the screenshot loads in both VS Code and the Marketplace listing.

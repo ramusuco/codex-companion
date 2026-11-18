@@ -3,12 +3,12 @@ const os = require('node:os');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const { readSessions, conversationPath, UUID } = require('./sessions');
-const { withServer, listSessions } = require('./backend');
+const { withServer, listSessions, createNamedSession, listActiveSessions } = require('./backend');
 const fs = require('node:fs');
 const { TelemetryReader } = require('./telemetry');
 const { parseLimits } = require('./limits');
 const { UsageView } = require('./usage-view');
-const { findConversationTab } = require('./editor-target');
+const { createRightmostOpener } = require('./editor-target');
 
 function activate(context) {
   let sessions = [];
@@ -95,7 +95,8 @@ function activate(context) {
     if (refreshing) return refreshing;
     refreshing = (async () => {
       try {
-        sessions = await backend(request => listSessions(request, config().get('maxSessions', 200)));
+        sessions = await backend(request => listActiveSessions(request, home(), config().get('maxSessions', 200),
+          message => output.appendLine(message)));
       } catch (error) {
         output.appendLine(`Session API unavailable; using the local index: ${error.message}`);
         sessions = await readSessions(path.join(home(), 'session_index.jsonl'), config().get('maxSessions', 200));
@@ -105,31 +106,41 @@ function activate(context) {
     })();
     try { await refreshing; } finally { refreshing = undefined; }
   }
-  async function openRoute(route, column, query = '') {
+  async function openRoute(route, column, query) {
     const extension = vscode.extensions.getExtension('openai.chatgpt');
     if (!extension) throw new Error('The official Codex extension (openai.chatgpt) is required.');
     await extension.activate();
     const uri = vscode.Uri.from({ scheme: 'openai-codex', authority: 'route', path: route, query });
     await vscode.commands.executeCommand('vscode.openWith', uri, 'chatgpt.conversationEditor', {
-      viewColumn: column ?? vscode.window.tabGroups.activeTabGroup.viewColumn,
+      viewColumn: column,
       preview: false, preserveFocus: false
     });
   }
-  async function openSession(row, column, reuse = false) {
+  const openRightmost = createRightmostOpener(
+    command => vscode.commands.executeCommand(command),
+    // The official editor permits only one panel per URI. Give each split its own URI.
+    route => openRoute(route, vscode.ViewColumn.Active, `codexCompanion=${randomUUID()}`)
+  );
+  async function openSession(row) {
     if (!row) return search();
-    if (reuse) {
-      const route = conversationPath(row.id);
-      const target = findConversationTab(vscode.window.tabGroups.all, route);
-      if (target) {
-        await vscode.commands.executeCommand('vscode.openWith', target.uri, 'chatgpt.conversationEditor', {
-          viewColumn: target.column, preview: false, preserveFocus: false
-        });
-        scheduleSave();
-        return;
-      }
-    }
-    await openRoute(conversationPath(row.id), column);
+    await openRightmost(conversationPath(row.id));
     scheduleSave();
+  }
+  async function newSession() {
+    const editor = vscode.window.activeTextEditor;
+    const folder = (editor && vscode.workspace.getWorkspaceFolder(editor.document.uri)) || vscode.workspace.workspaceFolders?.[0];
+    const name = await vscode.window.showInputBox({
+      title: 'New Codex Conversation', prompt: 'Enter a conversation name',
+      validateInput: value => value.trim() ? undefined : 'Enter a name.'
+    });
+    if (!name?.trim()) return;
+    const id = await backend(request => createNamedSession(request, folder?.uri.fsPath || os.homedir(), name.trim()));
+    try {
+      await openSession({ id });
+    } finally {
+      if (refreshing) await refreshing;
+      await refresh();
+    }
   }
   async function search() {
     usageView.requestSearch();
@@ -205,7 +216,13 @@ function activate(context) {
     }
     restoring = true;
     try {
-      for (const row of saved) await openSession(row, row.column);
+      for (const row of saved) {
+        const route = conversationPath(row.id);
+        const group = vscode.window.tabGroups.all.find(group => group.viewColumn === row.column);
+        const existing = group?.tabs.map(tab => tab.input?.uri).find(uri =>
+          uri?.scheme === 'openai-codex' && uri.authority === 'route' && uri.path === route);
+        await openRoute(route, row.column, existing?.query ?? `codexCompanion=${randomUUID()}`);
+      }
     } finally {
       restoring = false;
       scheduleSave();
@@ -220,9 +237,9 @@ function activate(context) {
     watcher.onDidDelete(update);
   }
   const commands = {
-    new: () => openRoute('/extension/panel/new', undefined, `codexCompanion=${randomUUID()}`),
-    open: row => openSession(row, vscode.ViewColumn.Beside, true),
-    openBeside: row => openSession(row, vscode.ViewColumn.Beside),
+    new: () => manage(newSession),
+    open: openSession, openBeside: openSession,
+    equalizeWidths: () => vscode.commands.executeCommand('workbench.action.evenEditorWidths'),
     search, refresh: () => Promise.all([refresh(), refreshLimits()]), restore, refreshLimits,
     rename: row => manage(() => rename(row)),
     archive: row => manage(() => archive(row)),
