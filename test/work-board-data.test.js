@@ -7,6 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 const gitExec = require('node:util').promisify(execFile);
 const { readJson, listSessions, listTasks, listWorktrees, readBoard } = require('../src/work-board-data');
+const { conversationTitleLookup } = require('../src/sessions');
 
 async function git(cwd, ...args) {
   return (await gitExec('git', args, { cwd, windowsHide: true })).stdout.trim();
@@ -63,6 +64,28 @@ test('reading the board leaves an unused workspace untouched and ignores empty l
   assert.equal(session.title, 'カート機能の改修');
   assert.deepEqual(await listTasks(session), []);
   assert.deepEqual(await fs.readdir(dir), ['session.json']);
+});
+
+test('board headings follow conversation names by ID, including renames and sessions outside the recent list', async t => {
+  const dir = await scratch(t);
+  const root = path.join(dir, 'sessions');
+  const id = randomUUID();
+  const sessionDir = path.join(root, id);
+  const taskDir = path.join(sessionDir, 'tasks', 'check');
+  await fs.mkdir(taskDir, { recursive: true });
+  await writeJson(path.join(sessionDir, 'session.json'), { title: '保存済みの見出し' });
+  await writeJson(path.join(taskDir, 'task.json'), { title: '表示のテスト' });
+  const indexFile = path.join(dir, 'session_index.jsonl');
+  const snapshot = async rows => (await readBoard([root], conversationTitleLookup(rows, indexFile)))[0];
+  assert.equal((await snapshot([])).title, '保存済みの見出し');
+  await writeJson(indexFile, { id, thread_name: '索引の会話名', updated_at: '2026-01-01T12:00:00Z' });
+  assert.equal((await snapshot([])).title, '索引の会話名');
+  assert.equal((await snapshot([{ id, name: null, title: '最初のメッセージ' }])).title, '索引の会話名');
+  for (const name of ['マルチセッション管理', '変更後の会話名']) {
+    const session = await snapshot([{ id, name, title: name }]);
+    assert.equal(session.title, name);
+    assert.deepEqual(session.tasks.map(task => task.title), ['表示のテスト']);
+  }
 });
 
 test('the board reads four Git worktrees from two agent-written task records', async t => {

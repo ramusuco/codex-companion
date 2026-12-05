@@ -68,7 +68,7 @@ async function listSessions(request, limit, archived = false) {
       archived, sortKey: 'updated_at', sourceKinds: [], modelProviders: []
     });
     rows.push(...result.data.map(row => ({
-      id: row.id, title: row.name || row.preview || 'Untitled conversation',
+      id: row.id, name: row.name, title: row.name || row.preview || 'Untitled conversation',
       time: row.updatedAt * 1000, rolloutPath: row.path
     })));
     cursor = result.nextCursor;
@@ -111,7 +111,8 @@ async function listActiveSessions(request, home, limit, log = () => {}) {
       break;
     }
     if (thread.preview || !thread.path || path.basename(path.dirname(thread.path)) === 'archived_sessions') continue;
-    rows.push({ ...entry, title: thread.name || entry.title, rolloutPath: thread.path });
+    const name = thread.name || entry.title;
+    rows.push({ ...entry, name, title: name, rolloutPath: thread.path });
   }
   return rows.sort((a, b) => b.time - a.time).slice(0, limit);
 }

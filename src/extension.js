@@ -2,7 +2,7 @@ const vscode = require('vscode');
 const os = require('node:os');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
-const { readSessions, conversationPath, UUID } = require('./sessions');
+const { readSessions, conversationPath, conversationTitleLookup, UUID } = require('./sessions');
 const { withServer, listSessions, createNamedSession, listActiveSessions } = require('./backend');
 const fs = require('node:fs');
 const { TelemetryReader } = require('./telemetry');
@@ -36,7 +36,7 @@ function activate(context) {
     (action, row) => commands[action](row),
     error => report(error),
     {
-      read: () => readWorkspaceBoard(context, id => sessions.find(row => row.id === id)?.title),
+      read: () => readWorkspaceBoard(context, conversationTitleLookup(sessions, path.join(home(), 'session_index.jsonl'))),
       onTabChange: tab => vscode.commands.executeCommand('setContext', 'codexCompanion.boardActive', tab === 'board')
     }
   );
@@ -109,7 +109,7 @@ function activate(context) {
         output.appendLine(`Session API unavailable; using the local index: ${error.message}`);
         sessions = await readSessions(path.join(home(), 'session_index.jsonl'), config().get('maxSessions', 200));
       }
-      await updateTelemetry();
+      await Promise.all([updateTelemetry(), usageView.refreshBoard()]);
       usageView.update();
     })();
     try { await refreshing; } finally { refreshing = undefined; }

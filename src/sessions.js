@@ -10,7 +10,7 @@ function mergeRecord(records, line) {
     if (!Number.isFinite(time)) return;
     const previous = records.get(row.id);
     if (!previous || time >= previous.time) {
-      records.set(row.id, { id: row.id, title: row.thread_name, time });
+      records.set(row.id, { id: row.id, name: row.thread_name, title: row.thread_name, time });
     }
   } catch { /* An in-progress JSONL write can have an incomplete last line. */ }
 }
@@ -35,4 +35,19 @@ function conversationPath(id) {
   return `/local/${id}`;
 }
 
-module.exports = { readSessions, mergeRecord, conversationPath, UUID };
+function conversationTitleLookup(sessions, indexFile) {
+  const names = new Map(sessions.map(row => [row.id.toLowerCase(), row.name]));
+  let indexed;
+  return async id => {
+    const key = id.toLowerCase();
+    const name = names.get(key);
+    if (name) return name;
+    // A board can include conversations outside the recent list. Share one index read for those IDs.
+    indexed ??= readSessions(indexFile, Infinity).then(
+      rows => new Map(rows.map(row => [row.id.toLowerCase(), row.title])), () => new Map()
+    );
+    return (await indexed).get(key);
+  };
+}
+
+module.exports = { readSessions, mergeRecord, conversationPath, conversationTitleLookup, UUID };

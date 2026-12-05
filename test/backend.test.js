@@ -61,6 +61,7 @@ test('real isolated app-server: rename, archive, list, unarchive', {
       await request('thread/name/set', { threadId: id, name: '名前変更の検証' });
       rows = await listSessions(request, 10);
       assert.equal(rows.find(row => row.id === id)?.title, '名前変更の検証');
+      assert.equal(rows.find(row => row.id === id)?.name, '名前変更の検証');
       await request('thread/archive', { threadId: id });
       assert.ok(!(await listSessions(request, 10)).some(row => row.id === id));
       assert.ok((await listSessions(request, 10, true)).some(row => row.id === id));

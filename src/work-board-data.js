@@ -113,8 +113,10 @@ async function readBoardTask(task, columns) {
 async function readBoard(roots, getConversationTitle = () => undefined) {
   const groups = await Promise.all(roots.map(listSessions));
   return Promise.all(groups.flat().map(async session => {
-    const [tasks, columns] = await Promise.all([listTasks(session), readJson(session.columnsFile)]);
-    return { dir: session.dir, title: session.title || getConversationTitle(session.id) || session.id,
+    const [tasks, columns, name] = await Promise.all([
+      listTasks(session), readJson(session.columnsFile), getConversationTitle(session.id)
+    ]);
+    return { dir: session.dir, title: name || session.title || session.id,
       tasks: await Promise.all(tasks.map(task => readBoardTask(task, columns))) };
   }));
 }
