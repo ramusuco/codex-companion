@@ -195,12 +195,16 @@ class UsageView {
     });
     view.webview.html = renderUsage(this.getState(), randomBytes(16).toString('hex'));
     const subscription = view.onDidChangeVisibility(() => {
-      if (view.visible) { this.update(); this.onVisible(); this.refreshBoard(); }
+      if (view.visible) { this.update(); this.onVisible(); }
+      this.refreshBoard();
     });
     view.onDidDispose(() => {
       subscription.dispose();
       messages.dispose();
-      if (this.view === view) this.view = undefined;
+      if (this.view === view) {
+        clearTimeout(this.boardTimer);
+        this.view = undefined;
+      }
     });
     if (view.visible) this.onVisible();
   }
@@ -222,16 +226,26 @@ class UsageView {
     return this.refreshBoard();
   }
   async refreshBoard() {
+    clearTimeout(this.boardTimer);
     if (!this.visible || this.activeTab !== 'board') return;
     const view = this.view;
     const request = ++this.boardRequest;
-    let html;
-    try { html = renderBoard(await this.readBoard()); }
+    let html, hasSessions = false;
+    try {
+      const sessions = await this.readBoard();
+      html = renderBoard(sessions);
+      hasSessions = sessions.length > 0;
+    }
     catch (error) {
       html = `<p class="notice" role="status">作業ボードを読み込めませんでした。更新ボタンで再試行できます。<br>${escapeHtml(error.message || error)}</p>`;
     }
     if (this.view === view && this.visible && this.activeTab === 'board' && request === this.boardRequest) {
       Promise.resolve(view.webview.postMessage({ type: 'board', html })).catch(this.onError);
+      if (hasSessions) {
+        // Reconcile while visible even if the filesystem missed a rename from another Codex client.
+        this.boardTimer = setTimeout(() => this.refreshBoard(), 30000);
+        this.boardTimer.unref();
+      }
     }
   }
   requestSearch() {

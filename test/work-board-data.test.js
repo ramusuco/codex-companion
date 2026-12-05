@@ -7,7 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 const gitExec = require('node:util').promisify(execFile);
 const { readJson, listSessions, listTasks, listWorktrees, readBoard } = require('../src/work-board-data');
-const { conversationTitleLookup } = require('../src/sessions');
+const { readConversationNames } = require('../src/backend');
 
 async function git(cwd, ...args) {
   return (await gitExec('git', args, { cwd, windowsHide: true })).stdout.trim();
@@ -61,31 +61,70 @@ test('reading the board leaves an unused workspace untouched and ignores empty l
   assert.deepEqual(await listSessions(root), []);
   await writeJson(path.join(dir, 'session.json'), { title: 'カート機能の改修' });
   const [session] = await listSessions(root);
-  assert.equal(session.title, 'カート機能の改修');
+  assert.equal(session.id, path.basename(dir));
+  assert.equal(Object.hasOwn(session, 'title'), false);
   assert.deepEqual(await listTasks(session), []);
   assert.deepEqual(await fs.readdir(dir), ['session.json']);
 });
 
-test('board headings follow conversation names by ID, including renames and sessions outside the recent list', async t => {
+test('only the Codex name for the session directory ID can set the heading', async t => {
   const dir = await scratch(t);
   const root = path.join(dir, 'sessions');
   const id = randomUUID();
   const sessionDir = path.join(root, id);
   const taskDir = path.join(sessionDir, 'tasks', 'check');
   await fs.mkdir(taskDir, { recursive: true });
-  await writeJson(path.join(sessionDir, 'session.json'), { title: '保存済みの見出し' });
+  const boardFile = path.join(sessionDir, 'session.json');
+  const oldRecord = { id: randomUUID(), name: 'AI の名前', title: '以前の見出し' };
+  await writeJson(boardFile, oldRecord);
   await writeJson(path.join(taskDir, 'task.json'), { title: '表示のテスト' });
   const indexFile = path.join(dir, 'session_index.jsonl');
-  const snapshot = async rows => (await readBoard([root], conversationTitleLookup(rows, indexFile)))[0];
-  assert.equal((await snapshot([])).title, '保存済みの見出し');
-  await writeJson(indexFile, { id, thread_name: '索引の会話名', updated_at: '2026-01-01T12:00:00Z' });
-  assert.equal((await snapshot([])).title, '索引の会話名');
-  assert.equal((await snapshot([{ id, name: null, title: '最初のメッセージ' }])).title, '索引の会話名');
-  for (const name of ['マルチセッション管理', '変更後の会話名']) {
-    const session = await snapshot([{ id, name, title: name }]);
-    assert.equal(session.title, name);
-    assert.deepEqual(session.tasks.map(task => task.title), ['表示のテスト']);
+  let name = '最初の会話名';
+  let offline = true;
+  const connect = async action => {
+    if (offline) throw new Error('offline');
+    return action(async (method, params) => {
+      assert.equal(method, 'thread/read');
+      assert.deepEqual(params, { threadId: id, includeTurns: false });
+      return { thread: { id, name, preview: '最初のメッセージ' } };
+    });
+  };
+  const snapshot = async () => (await readBoard([root], ids => readConversationNames(ids, connect, indexFile)))[0];
+  assert.equal((await snapshot()).title, id);
+  await writeJson(indexFile, { id, thread_name: 'Codex の索引名', updated_at: '2026-01-01T12:00:00Z' });
+  assert.equal((await snapshot()).title, 'Codex の索引名');
+  offline = false;
+  assert.equal((await snapshot()).title, name);
+  name = '変更後の会話名';
+  const renamed = await snapshot();
+  assert.equal(renamed.id, id);
+  assert.equal(renamed.title, name);
+  assert.deepEqual(renamed.tasks.map(task => task.title), ['表示のテスト']);
+  name = null;
+  assert.equal((await snapshot()).title, id);
+  assert.deepEqual(await readJson(boardFile), oldRecord);
+});
+
+test('a rename follows its UUID across workspaces even when two conversations have the same name', async t => {
+  const dir = await scratch(t);
+  const roots = ['frontend', 'backend'].map(name => path.join(dir, name, 'sessions'));
+  const first = randomUUID(), second = randomUUID();
+  for (const [root, id] of [[roots[0], first], [roots[1], first.toUpperCase()], [roots[1], second]]) {
+    await fs.mkdir(path.join(root, id, 'tasks'), { recursive: true });
   }
+  const names = new Map([[first, 'Same name'], [second, 'Same name']]);
+  const calls = [];
+  const connect = action => action(async (_method, { threadId }) => {
+    calls.push(threadId);
+    return { thread: { id: threadId, name: names.get(threadId) } };
+  });
+  const snapshot = () => readBoard(roots, ids => readConversationNames(ids, connect, path.join(dir, 'index.jsonl')));
+  assert.deepEqual((await snapshot()).map(row => row.title), ['Same name', 'Same name', 'Same name']);
+  assert.deepEqual(calls.sort(), [first, second].sort());
+  names.set(first, 'New name');
+  const renamed = await snapshot();
+  assert.deepEqual(renamed.filter(row => row.id.toLowerCase() === first).map(row => row.title), ['New name', 'New name']);
+  assert.equal(renamed.find(row => row.id === second).title, 'Same name');
 });
 
 test('the board reads four Git worktrees from two agent-written task records', async t => {
@@ -130,7 +169,7 @@ test('the board reads four Git worktrees from two agent-written task records', a
   }
   assert.equal(checkouts.size, 4);
   const [boardSession] = await readBoard([path.join(dir, 'empty'), root]);
-  assert.equal(boardSession.title, 'カート機能の改修');
+  assert.equal(boardSession.title, session.id);
   for (const task of tasks) {
     const visible = boardSession.tasks.find(row => row.title === task.title);
     assert.deepEqual(visible.rows.filter(row => row.worktree).map(row => [row.label, row.value]),

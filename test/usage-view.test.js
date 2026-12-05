@@ -124,3 +124,33 @@ test('only the active board receives current disk reads, including after a faile
   assert.equal(updates.length, 2);
   assert.deepEqual(tabs, ['board', 'chats']);
 });
+
+test('a visible board picks up a missed rename and stops polling when hidden or on the chats tab', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const updates = [];
+  let title = 'Original conversation';
+  let reads = 0;
+  const board = { async read() { reads++; return [{ dir: '/same-thread', title, tasks: [] }]; } };
+  const provider = new UsageView(() => ({}), () => {}, undefined, undefined, board);
+  const view = { visible: true, webview: { postMessage: message => updates.push(message) } };
+  provider.view = view;
+  const tick = async () => {
+    t.mock.timers.tick(30000);
+    await new Promise(resolve => setImmediate(resolve));
+  };
+  await provider.selectTab('board');
+  assert.match(updates.at(-1).html, /Original conversation/);
+  title = 'Renamed in Codex';
+  await tick();
+  assert.match(updates.at(-1).html, /Renamed in Codex/);
+  assert.equal(reads, 2);
+  view.visible = false;
+  await provider.refreshBoard();
+  await tick();
+  assert.equal(reads, 2);
+  view.visible = true;
+  await provider.selectTab('board');
+  await provider.selectTab('chats');
+  await tick();
+  assert.equal(reads, 3);
+});

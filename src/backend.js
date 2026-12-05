@@ -86,6 +86,33 @@ async function createNamedSession(request, cwd, name) {
   return thread.id;
 }
 
+async function readConversationNames(ids, connect, indexFile) {
+  const names = new Map();
+  if (!ids.length) return names;
+  const missing = new Set(ids);
+  try {
+    await connect(async request => {
+      // Read metadata only, over one connection even when several workspaces share a thread.
+      for (let start = 0; start < ids.length; start += 16) {
+        await Promise.allSettled(ids.slice(start, start + 16).map(async id => {
+          const { thread } = await request('thread/read', { threadId: id, includeTurns: false });
+          if (thread.id.toLowerCase() !== id) return;
+          missing.delete(id);
+          if (thread.name) names.set(id, thread.name);
+        }));
+      }
+    });
+  } catch { /* The Codex name index is also available when the local server is offline. */ }
+  if (missing.size) {
+    const indexed = await readSessions(indexFile, Infinity).catch(() => []);
+    for (const row of indexed) {
+      const id = row.id.toLowerCase();
+      if (missing.has(id) && row.name) names.set(id, row.name);
+    }
+  }
+  return names;
+}
+
 async function listActiveSessions(request, home, limit, log = () => {}) {
   const rows = await listSessions(request, limit);
   const listed = new Set(rows.map(row => row.id));
@@ -117,4 +144,4 @@ async function listActiveSessions(request, home, limit, log = () => {}) {
   return rows.sort((a, b) => b.time - a.time).slice(0, limit);
 }
 
-module.exports = { withServer, listSessions, createNamedSession, listActiveSessions };
+module.exports = { withServer, listSessions, createNamedSession, listActiveSessions, readConversationNames };

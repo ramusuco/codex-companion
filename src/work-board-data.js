@@ -31,7 +31,11 @@ async function readSession(root, id) {
     (entry.isDirectory() && entry.name === 'tasks'));
   if (!hasRecords) return;
   const data = await readJson(path.join(dir, 'session.json'));
-  return { ...data, id, dir, columnsFile: path.join(dir, 'columns.json') };
+  const session = { id, dir, columnsFile: path.join(dir, 'columns.json') };
+  if (typeof data?.repo === 'string' && typeof data.branch === 'string') {
+    session.legacyTask = { repo: data.repo, branch: data.branch, title: data.title };
+  }
+  return session;
 }
 
 async function listSessions(root) {
@@ -47,9 +51,9 @@ function taskRecord(session, id, dir, data) {
 
 async function listTasks(session) {
   const tasks = [];
-  if (typeof session.repo === 'string' && typeof session.branch === 'string') {
+  if (session.legacyTask) {
     const data = await readJson(path.join(session.dir, 'task.json'));
-    tasks.push(taskRecord(session, 'legacy', session.dir, { title: session.title, ...data }));
+    tasks.push(taskRecord(session, 'legacy', session.dir, { title: session.legacyTask.title, ...data }));
   }
   const tasksDir = path.join(session.dir, 'tasks');
   for (const entry of await entries(tasksDir)) {
@@ -71,7 +75,7 @@ function declaredWorktreePath(task, directory) {
 async function listWorktrees(task) {
   const worktrees = new Map();
   if (task.id === 'legacy' && task.session.dir === task.dir) {
-    const { repo, branch } = task.session;
+    const { repo, branch } = task.session.legacyTask;
     const cwd = path.join(task.dir, 'worktree');
     worktrees.set(cwd, { repo, branch, cwd });
   }
@@ -110,13 +114,14 @@ async function readBoardTask(task, columns) {
   return { dir: task.dir, title: task.title || task.id, rows };
 }
 
-async function readBoard(roots, getConversationTitle = () => undefined) {
+async function readBoard(roots, getConversationNames = () => new Map()) {
   const groups = await Promise.all(roots.map(listSessions));
-  return Promise.all(groups.flat().map(async session => {
-    const [tasks, columns, name] = await Promise.all([
-      listTasks(session), readJson(session.columnsFile), getConversationTitle(session.id)
-    ]);
-    return { dir: session.dir, title: name || session.title || session.id,
+  const sessions = groups.flat();
+  const ids = [...new Set(sessions.map(session => session.id.toLowerCase()))];
+  const names = await getConversationNames(ids);
+  return Promise.all(sessions.map(async session => {
+    const [tasks, columns] = await Promise.all([listTasks(session), readJson(session.columnsFile)]);
+    return { id: session.id, dir: session.dir, title: names.get(session.id.toLowerCase()) || session.id,
       tasks: await Promise.all(tasks.map(task => readBoardTask(task, columns))) };
   }));
 }

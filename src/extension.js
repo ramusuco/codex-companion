@@ -2,8 +2,8 @@ const vscode = require('vscode');
 const os = require('node:os');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
-const { readSessions, conversationPath, conversationTitleLookup, UUID } = require('./sessions');
-const { withServer, listSessions, createNamedSession, listActiveSessions } = require('./backend');
+const { readSessions, conversationPath, UUID } = require('./sessions');
+const { withServer, listSessions, createNamedSession, listActiveSessions, readConversationNames } = require('./backend');
 const fs = require('node:fs');
 const { TelemetryReader } = require('./telemetry');
 const { parseLimits } = require('./limits');
@@ -36,7 +36,7 @@ function activate(context) {
     (action, row) => commands[action](row),
     error => report(error),
     {
-      read: () => readWorkspaceBoard(context, conversationTitleLookup(sessions, path.join(home(), 'session_index.jsonl'))),
+      read: () => readWorkspaceBoard(context, ids => readConversationNames(ids, backend, path.join(home(), 'session_index.jsonl'))),
       onTabChange: tab => vscode.commands.executeCommand('setContext', 'codexCompanion.boardActive', tab === 'board')
     }
   );
@@ -109,10 +109,14 @@ function activate(context) {
         output.appendLine(`Session API unavailable; using the local index: ${error.message}`);
         sessions = await readSessions(path.join(home(), 'session_index.jsonl'), config().get('maxSessions', 200));
       }
-      await Promise.all([updateTelemetry(), usageView.refreshBoard()]);
+      await updateTelemetry();
       usageView.update();
     })();
     try { await refreshing; } finally { refreshing = undefined; }
+  }
+  async function refreshAfterChange() {
+    if (refreshing) await refreshing;
+    return refresh();
   }
   async function openRoute(route, column, query) {
     const extension = vscode.extensions.getExtension('openai.chatgpt');
@@ -146,8 +150,7 @@ function activate(context) {
     try {
       await openSession({ id });
     } finally {
-      if (refreshing) await refreshing;
-      await refresh();
+      await refreshAfterChange();
     }
   }
   async function search() {
@@ -168,8 +171,8 @@ function activate(context) {
     });
     if (name === undefined || name.trim() === row.title) return;
     await backend(request => request('thread/name/set', { threadId: row.id, name: name.trim() }));
-    if (refreshing) await refreshing;
-    await refresh();
+    scheduleBoardRefresh();
+    await refreshAfterChange();
     vscode.window.showInformationMessage('Conversation renamed. Reopen any existing Codex tab to update its title.');
   }
   async function archive(row) {
@@ -181,8 +184,7 @@ function activate(context) {
     const tabs = vscode.window.tabGroups.all.flatMap(group => group.tabs).filter(tab =>
       tab.input?.uri?.scheme === 'openai-codex' && tab.input.uri.path === conversationPath(row.id));
     if (tabs.length) await vscode.window.tabGroups.close(tabs);
-    if (refreshing) await refreshing;
-    await refresh();
+    await refreshAfterChange();
   }
   async function unarchive() {
     const archived = await backend(request => listSessions(request, config().get('maxSessions', 200), true));
@@ -192,8 +194,7 @@ function activate(context) {
     if (!selected) return;
     conversationPath(selected.row.id);
     await backend(request => request('thread/unarchive', { threadId: selected.row.id }));
-    if (refreshing) await refreshing;
-    await refresh();
+    await refreshAfterChange();
   }
   function capture() {
     const rows = [];
@@ -239,12 +240,15 @@ function activate(context) {
   function watch() {
     watcher?.dispose();
     watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(home(), 'session_index.jsonl'));
-    const update = () => refresh().catch(report);
+    const update = () => {
+      scheduleBoardRefresh();
+      refreshAfterChange().catch(report);
+    };
     watcher.onDidChange(update);
     watcher.onDidCreate(update);
     watcher.onDidDelete(update);
   }
-  watchBoard(context, () => usageView.refreshBoard());
+  const scheduleBoardRefresh = watchBoard(context, () => usageView.refreshBoard());
   const commands = {
     new: () => manage(newSession),
     open: openSession,
@@ -277,9 +281,10 @@ function activate(context) {
     vscode.window.registerWebviewViewProvider('codexCompanion.sessions', usageView),
     vscode.window.tabGroups.onDidChangeTabs(scheduleSave),
     vscode.window.tabGroups.onDidChangeTabGroups(scheduleSave),
+    vscode.window.onDidChangeWindowState(state => { if (state.focused) scheduleBoardRefresh(); }),
     vscode.workspace.onDidChangeConfiguration(event => {
       if (event.affectsConfiguration('codexCompanion')) {
-        watch(); refresh().catch(report);
+        watch(); scheduleBoardRefresh(); refreshAfterChange().catch(report);
         limits = undefined; limitsError = undefined; limitsAttemptedAt = 0;
         refreshLimits().catch(report);
       }

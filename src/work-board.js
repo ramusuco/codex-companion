@@ -4,10 +4,10 @@ const { readBoard } = require('./work-board-data');
 
 const workspaceSessions = '.codex-companion/sessions';
 
-function readWorkspaceBoard(context, getConversationTitle) {
+function readWorkspaceBoard(context, getConversationNames) {
   const roots = (vscode.workspace.workspaceFolders || []).map(folder => path.join(folder.uri.fsPath, workspaceSessions));
   if (context.storageUri) roots.push(path.join(context.storageUri.fsPath, 'sessions'));
-  return readBoard(roots, getConversationTitle);
+  return readBoard(roots, getConversationNames);
 }
 
 function watchBoard(context, onChange) {
@@ -33,6 +33,7 @@ function watchBoard(context, onChange) {
     watch('**/' + workspaceSessions + suffix);
     if (context.storageUri) watch(new vscode.RelativePattern(context.storageUri, 'sessions' + suffix));
   }
+  return refresh;
 }
 
 module.exports = { readWorkspaceBoard, watchBoard };
