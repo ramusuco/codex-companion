@@ -86,8 +86,8 @@
       },
       {
         "command": "codexCompanion.refreshBoard",
-        "title": "更新",
-        "category": "Codex 作業ボード",
+        "title": "Refresh Work Board",
+        "category": "codex-companion",
         "icon": "$(refresh)"
       }
     ],
@@ -96,6 +96,7 @@
         {
           "id": "codexCompanion.sessions",
           "name": "codex-companion",
+          "contextualTitle": "codex-companion",
           "type": "webview"
         }
       ]

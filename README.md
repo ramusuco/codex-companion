@@ -10,57 +10,68 @@ Makes Codex a little easier to use in VS Code!
 
 ![Sidebar showing the usage allowance and conversation list](./image.png)
 
-## 作業ボード（任意）
+## Work Board
 
-エクスプローラーの `codex-companion` には「会話」と「作業ボード」のタブがあります。「作業ボード」では、Codex が記録したタスク、リポジトリごとのブランチ、進捗を確認できます。使いたいプロジェクトで、次の2つを自分で設定します。
+Open **codex-companion** in Explorer or drag its view to the bottom panel. **Conversations** shows your Codex chats. **Work Board** shows the tasks, repository branches, and progress recorded for each conversation. Renaming a conversation in Codex updates its board heading. The session ID appears when a name is unavailable.
 
-1. 下の「SKILL.md を表示してコピー」を開き、内容を確認して、ワークスペースフォルダーの `.agents/skills/codex-work-board/SKILL.md` に保存します。フロントエンドとバックエンドをまとめて扱う場合は、両方を含むフォルダーを起点にできます。[ファイルとして開く](./docs/codex-work-board/SKILL.md)
-2. 同じフォルダーの `AGENTS.md` に、Skill を使う条件を追記します。
+### Where the board stores data
+
+The board reads local files under `.codex-companion/sessions/<session-id>/` in the workspace folder. Every task in the same conversation shares a column definition file.
+
+| File or directory inside the session | Contents |
+| --- | --- |
+| `columns.json` | Column names and instructions for updating each one |
+| `tasks/<task-id>/state.json` | Current column values for one task |
+| `tasks/<task-id>/task.json` | Task title, repositories, branches, and worktree paths |
+| `tasks/<task-id>/worktrees/` | Git working copies for this task |
+
+To add a column, ask Codex in the conversation or edit `columns.json` directly. For example, add `"Merge Status": "Set to Merged once the target branch contains the task commit."` to the definitions. A task's `state.json` can then contain `{"Merge Status":"Merged"}`. The board picks up saved changes. It also reads boards created by earlier versions in VS Code's workspace storage under `rmsc.codex-companion/sessions/`.
+
+### Set up the optional skill
+
+1. Expand **View and copy SKILL.md** below, review the contents, and save them in your workspace as `.agents/skills/codex-work-board/SKILL.md`. For a project with separate frontend and backend repositories, use the folder that contains both. [Open the skill file](./docs/codex-work-board/SKILL.md)
+2. In the same folder, add a rule like this one to `AGENTS.md`.
 
 ```markdown
-実装・修正を依頼されたときと、その作業を再開するときは `$codex-work-board` を使う。
-雑談や相談には普段どおり会話で答える。
+Use $codex-work-board when implementing, fixing, or resuming development work.
+Answer casual conversation and advice requests normally.
 ```
 
-設定後は、いつもの Codex の会話で作業を依頼します。Codex が対象のリポジトリを調べ、`.codex-companion/sessions/<セッションID>/` にタスクと Git worktree を作ると、「作業ボード」タブに表示されます。同じ会話で「続きを進めて」と頼むと、記録済みのタスクと worktree を使って再開します。
-
-会話名はフォルダーのセッション ID を使って Codex と同期します。Codex で改名すると、開いているボードの見出しも更新されます。会話名を取得できない間は、その ID が見出しになります。
-
-カラムはセッション直下の `columns.json` で定義します。たとえば「マージ状況」には「対象のブランチに取り込まれたことを確認したら更新する」と指定できます。各タスクの値は `tasks/<タスク名>/state.json` に記録されます。
+Ask Codex to do the work in your usual conversation. It identifies the repositories, records tasks, and creates their Git worktrees. To resume, ask Codex to continue in the same conversation.
 
 <details>
-<summary>SKILL.md を表示してコピー</summary>
+<summary>View and copy SKILL.md</summary>
 
 ````markdown
 ---
 name: codex-work-board
-description: Codex Companion の作業ボードを使うよう依頼されたか、AGENTS.md にそう定められた開発作業を開始・再開するときに、タスク、Git worktree、進捗を記録する。
+description: Record tasks, Git worktrees, and progress when starting or resuming development that explicitly uses the Codex Companion Work Board or follows an AGENTS.md instruction to use it.
 ---
 
-# Codex 作業ボード
+# Codex Work Board
 
-雑談や相談には会話で答える。作業を依頼されたら、この Skill の使用を指定した `AGENTS.md` があるワークスペースフォルダーを起点にする。直接 Skill を指定された場合は、依頼の対象のワークスペースフォルダーを使う。
+For implementation work, use the workspace folder whose `AGENTS.md` requests this skill. When the user requests the skill directly, use the workspace folder for their task. Answer casual conversation and advice requests normally.
 
-会話の作業フォルダーは `.codex-companion/sessions/<セッションID>/`。現在の会話の UUID はシェルの `CODEX_THREAD_ID`（PowerShell では `$env:CODEX_THREAD_ID`）から取得する。取得できなければ、書き込む前にこの会話の ID を確認する。再開時は同じフォルダーの記録を読み、すでにその配下の worktree にいるときも元の作業フォルダーを使う。
+Store work for the conversation in `.codex-companion/sessions/<session-id>/`. Read the current conversation's UUID from the `CODEX_THREAD_ID` environment variable (`$env:CODEX_THREAD_ID` in PowerShell). If it is unavailable, confirm the ID for this conversation before writing. On resume, read the records in that same directory. If already inside one of its worktrees, use the original session directory.
 
-## worktree を用意する
+## Set up worktrees
 
-- 依頼とワークスペースのソースから対象リポジトリを特定し、独立して進められる機能をタスクに分ける。1タスクに複数リポジトリを使える。別タスクで同じリポジトリを使う場合は、タスクごとに worktree を作る。
-- コードを編集する場所は、対象タスクの `tasks/<task-id>/worktrees/<repo-name>` に作った Git worktree。`<task-id>` と `<repo-name>` には短い識別しやすいフォルダ名を使う。既存の登録と worktree を確認し、同じ作業なら再利用する。
-- 新しく作るときは、依頼と各リポジトリのブランチ規約に沿って `git worktree add` を使う。指定された既存ブランチは再利用し、新規ブランチには規約上の分岐元を使う。規約や指定がなければ、対象リポジトリの現在のコミットを分岐元にする。
-- 作成後に worktree の場所とブランチを Git で確認する。タスクのコード変更とテストは該当する worktree で行い、適用される `AGENTS.md` を確認する。
+- Identify repositories from the request and workspace source. Split independently deliverable features into tasks. One task can use several repositories. When two tasks use the same repository, give each task its own worktree.
+- Edit code in the Git worktree at `tasks/<task-id>/worktrees/<repo-name>/`. Choose short, recognizable directory names. Check existing records and Git worktrees first and reuse a worktree for the same task.
+- Create worktrees with `git worktree add`. Follow the branch conventions of the repository and the user's request. Reuse a requested existing branch. For a new branch, use the specified base or the repository's current commit when no base is specified.
+- Verify each worktree path and branch with Git. Read any applicable `AGENTS.md` and run the task's edits and tests in that worktree.
 
-## ボードのファイルを更新する
+## Update the board
 
-フォルダと JSON を作業に必要な分だけ作る。すでにある定義と他のタスクの値を保ち、有効な UTF-8 の JSON として保存する。
+Create directories and UTF-8 JSON files as needed. Preserve existing definitions and other tasks' values. Use English for new board text unless the user specifies another language.
 
-- 会話の参照にはフォルダー名のセッション ID だけを使う。会話名の取得と改名の反映は拡張機能が行う。AI が保存する題名は各タスクの `task.json` にある `title` に限る。
-- `columns.json` にカラム名と、その意味や更新条件を書く。たとえば `{"次の一手":"未完了の作業を区切るとき、再開時に最初に行うことを書く。完了したら空にする。"}`。
-- 各タスクの `tasks/<task-id>/task.json` にタスク名と作成を確認した worktree を記録する。`repo` は元リポジトリの絶対パス、`directory` は `task.json` からの相対パス。
+- Identify the conversation by the session ID in the directory name. The extension retrieves the conversation name from Codex and follows renames. Save task titles in each task's `task.json`.
+- Define columns once per conversation in `columns.json`. Each key is a column name and its value explains when and how to update it. For example, `{"Next Step":"When pausing unfinished work, record the first action to take on resume. Clear it when the task is done."}`.
+- Record each task title and its verified worktrees in `tasks/<task-id>/task.json`. Use an absolute path for the source repository in `repo` and a path relative to `task.json` in `directory`.
 
 ```json
 {
-  "title": "お気に入り機能開発",
+  "title": "Develop favorites",
   "worktrees": [
     { "repo": "C:/projects/frontend", "branch": "feat/favorites", "directory": "worktrees/frontend" },
     { "repo": "C:/projects/backend", "branch": "feat/favorites", "directory": "worktrees/backend" }
@@ -68,10 +79,10 @@ description: Codex Companion の作業ボードを使うよう依頼されたか
 }
 ```
 
-- 同じタスクフォルダの `state.json` に、`columns.json` の定義と更新条件に沿って各カラムの現在値を書く。マージ状況を記録するときは対象ブランチや PR で結果を確認する。
-- 以前の形式の `session.json` に `repo` と `branch` があり、直下に `worktree/` がある場合は既存の作業として扱う。以前の `tasks/<task-id>/repositories/*.json` も既存の登録。追加する worktree は該当タスクの `task.json` に記録する。
+- Record current values in `tasks/<task-id>/state.json` using the exact keys from `columns.json`. Follow each column's update rule. Check the target branch or pull request before recording a merge.
+- A legacy `session.json` with a `repo`, a `branch`, and a sibling `worktree/` represents existing work. Also recognize prior registrations in `tasks/<task-id>/repositories/*.json`. Record additional worktrees in that task's `task.json`.
 
-作業を再開するときは、会話の直近の依頼とタスクの現在値から続きを決め、登録済みの worktree とブランチを確認して作業する。
+When resuming, use the latest request in the conversation and the task's recorded state to decide what to do next. Verify the registered worktrees and branches before continuing.
 ````
 
 </details>

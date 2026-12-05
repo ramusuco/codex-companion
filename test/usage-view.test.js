@@ -8,6 +8,12 @@ const limits = parseLimits({ rateLimits: {
   primary: { usedPercent: 24, windowDurationMins: 10080, resetsAt: now / 1000 + 3600 }
 } }, now);
 
+test('the view uses the extension display name when moved to the bottom panel', () => {
+  const manifest = require('../package.json');
+  const view = manifest.contributes.views.explorer.find(view => view.id === 'codexCompanion.sessions');
+  assert.equal(view.contextualTitle, manifest.displayName);
+});
+
 test('combined panel escapes service labels and restricts scripts with a nonce', () => {
   const html = renderUsage({ limits }, 'testnonce', now);
   assert.match(html, /aria-valuenow="76"/);
@@ -19,6 +25,9 @@ test('combined panel escapes service labels and restricts scripts with a nonce',
   assert.match(html, /script-src 'nonce-testnonce'/);
   assert.match(html, /nonce="testnonce"/);
   assert.match(html, /id="sessions"/);
+  assert.match(html, /<html lang="en">/);
+  assert.match(html, />Conversations<\/button>/);
+  assert.match(html, />Work Board<\/button>/);
   assert.equal((html.match(/<script/g) || []).length, 1);
 });
 test('loading, missing allowance and stale data render explicit states without a full bar', () => {
@@ -95,7 +104,7 @@ test('the board escapes agent-written labels, directories, definitions and value
   assert.doesNotMatch(html, /<img|onerror="bad"/);
   assert.match(html, /&lt;img/);
   assert.match(html, /codicon-branch/);
-  assert.match(renderBoard([]), /記録はまだありません/);
+  assert.match(renderBoard([]), /No work recorded yet/);
 });
 
 test('only the active board receives current disk reads, including after a failed refresh', async () => {

@@ -103,7 +103,7 @@ async function listWorktrees(task) {
 async function readBoardTask(task, columns) {
   const [worktrees, state] = await Promise.all([listWorktrees(task), readJson(task.stateFile)]);
   const rows = worktrees.map(({ repo, branch, available, cwd }) => ({
-    label: path.basename(repo), value: available ? branch : branch + ' · worktree がありません',
+    label: path.basename(repo), value: available ? branch : branch + ' · worktree missing',
     hint: cwd, worktree: true
   }));
   for (const [label, definition] of Object.entries(columns || {})) {

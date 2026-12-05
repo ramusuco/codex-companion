@@ -17,15 +17,15 @@ function renderBoardTask(task) {
     <dd>${escapeHtml(value)}</dd></div>`).join('');
   return `<details class="board-task" data-key="task/${escapeHtml(task.dir)}">
     <summary>${escapeHtml(task.title)}</summary>
-    ${rows ? '<dl>' + rows + '</dl>' : '<p class="board-empty">まだ記録がありません。</p>'}
+    ${rows ? '<dl>' + rows + '</dl>' : '<p class="board-empty">No task details yet.</p>'}
   </details>`;
 }
 
 function renderBoard(sessions) {
-  if (!sessions.length) return '<p class="board-empty">作業の記録はまだありません。導入手順は拡張機能の README にあります。</p>';
+  if (!sessions.length) return '<p class="board-empty">No work recorded yet. See the extension README to set up the Work Board.</p>';
   return sessions.map(session => `<details class="board-session" data-key="session/${escapeHtml(session.dir)}" open>
     <summary title="${escapeHtml(session.dir)}">${escapeHtml(session.title)}</summary>
-    ${session.tasks.length ? session.tasks.map(renderBoardTask).join('') : '<p class="board-empty">タスクはまだありません。</p>'}
+    ${session.tasks.length ? session.tasks.map(renderBoardTask).join('') : '<p class="board-empty">No tasks yet.</p>'}
   </details>`).join('');
 }
 
@@ -148,9 +148,9 @@ function renderUsage(state, nonce, now = Date.now()) {
     .empty { color:var(--vscode-descriptionForeground); line-height:1.5; padding:4px 0; }
     body.vscode-high-contrast .meter, body.vscode-high-contrast-light .meter { outline:1px solid var(--vscode-contrastBorder); }
     </style></head><body>
-    <div class="tabs" role="tablist" aria-label="codex-companion" lang="ja">
-      <button id="chats-tab" role="tab" aria-controls="chats-page" aria-selected="true">会話</button>
-      <button id="board-tab" role="tab" aria-controls="board-page" aria-selected="false" tabindex="-1">作業ボード</button>
+    <div class="tabs" role="tablist" aria-label="codex-companion">
+      <button id="chats-tab" role="tab" aria-controls="chats-page" aria-selected="true">Conversations</button>
+      <button id="board-tab" role="tab" aria-controls="board-page" aria-selected="false" tabindex="-1">Work Board</button>
     </div>
     <section id="chats-page" class="tab-page" role="tabpanel" aria-labelledby="chats-tab">
       <section class="allowance" aria-label="Account allowance">
@@ -161,8 +161,8 @@ function renderUsage(state, nonce, now = Date.now()) {
       <div id="no-matches" class="empty" style="padding:8px 16px" hidden>No matching conversations.</div>
       <div id="empty" class="empty" style="padding:8px 16px" hidden>No saved conversations yet. <button data-action="new">New conversation</button></div>
     </section>
-    <section id="board-page" class="tab-page" role="tabpanel" aria-labelledby="board-tab" lang="ja" hidden>
-      <p class="board-empty" role="status">読み込み中…</p>
+    <section id="board-page" class="tab-page" role="tabpanel" aria-labelledby="board-tab" hidden>
+      <p class="board-empty" role="status">Loading work board…</p>
     </section>
     <script nonce="${nonce}">${readFileSync(path.join(__dirname, 'panel-client.js'), 'utf8')}</script>
     </body></html>`;
@@ -237,7 +237,7 @@ class UsageView {
       hasSessions = sessions.length > 0;
     }
     catch (error) {
-      html = `<p class="notice" role="status">作業ボードを読み込めませんでした。更新ボタンで再試行できます。<br>${escapeHtml(error.message || error)}</p>`;
+      html = `<p class="notice" role="status">Could not load the work board. Select Refresh Work Board to try again.<br>${escapeHtml(error.message || error)}</p>`;
     }
     if (this.view === view && this.visible && this.activeTab === 'board' && request === this.boardRequest) {
       Promise.resolve(view.webview.postMessage({ type: 'board', html })).catch(this.onError);
