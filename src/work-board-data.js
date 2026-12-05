@@ -1,6 +1,8 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { UUID } = require('./sessions');
+const columnsSetting = 'codexCompanion.workBoard.columns';
+const defaultColumns = require('../package.json').contributes.configuration.properties[columnsSetting].default;
 
 async function readJson(file) {
   try {
@@ -27,11 +29,11 @@ async function readSession(root, id) {
   const dir = path.join(root, id);
   const contents = await entries(dir);
   const hasRecords = contents.some(entry =>
-    (entry.isFile() && ['session.json', 'columns.json'].includes(entry.name)) ||
+    (entry.isFile() && entry.name === 'session.json') ||
     (entry.isDirectory() && entry.name === 'tasks'));
   if (!hasRecords) return;
   const data = await readJson(path.join(dir, 'session.json'));
-  const session = { id, dir, columnsFile: path.join(dir, 'columns.json') };
+  const session = { id, dir };
   if (typeof data?.repo === 'string' && typeof data.branch === 'string') {
     session.legacyTask = { repo: data.repo, branch: data.branch, title: data.title };
   }
@@ -100,30 +102,43 @@ async function listWorktrees(task) {
   return rows.sort((a, b) => a.repo.localeCompare(b.repo) || a.branch.localeCompare(b.branch));
 }
 
+function configuredColumns(setting) {
+  const columns = new Map();
+  for (const column of Array.isArray(setting) ? setting : defaultColumns) {
+    if (typeof column?.name !== 'string' || !column.name.trim() ||
+        typeof column.instruction !== 'string' || !column.instruction.trim() || columns.has(column.name)) continue;
+    columns.set(column.name, column.instruction);
+  }
+  return columns;
+}
+
 async function readBoardTask(task, columns) {
   const [worktrees, state] = await Promise.all([listWorktrees(task), readJson(task.stateFile)]);
   const rows = worktrees.map(({ repo, branch, available, cwd }) => ({
     label: path.basename(repo), value: available ? branch : branch + ' · worktree missing',
     hint: cwd, worktree: true
   }));
-  for (const [label, definition] of Object.entries(columns || {})) {
-    const value = state?.[label];
-    rows.push({ label, value: value == null || value === '' ? '—' : String(value),
-      hint: typeof definition === 'string' ? definition : '' });
+  for (const [label, hint] of columns) {
+    const value = state && Object.hasOwn(state, label) ? state[label] : undefined;
+    rows.push({ label, value: value == null || value === '' ? '—' : String(value), hint });
   }
   return { dir: task.dir, title: task.title || task.id, rows };
 }
 
-async function readBoard(roots, getConversationNames = () => new Map()) {
-  const groups = await Promise.all(roots.map(listSessions));
+async function readBoard(roots, getConversationNames = () => new Map(), getColumns = () => undefined) {
+  const groups = await Promise.all(roots.map(async root => {
+    const sessions = await listSessions(root);
+    const columns = configuredColumns(getColumns(root));
+    return sessions.map(session => ({ ...session, columns }));
+  }));
   const sessions = groups.flat();
   const ids = [...new Set(sessions.map(session => session.id.toLowerCase()))];
   const names = await getConversationNames(ids);
   return Promise.all(sessions.map(async session => {
-    const [tasks, columns] = await Promise.all([listTasks(session), readJson(session.columnsFile)]);
+    const tasks = await listTasks(session);
     return { id: session.id, dir: session.dir, title: names.get(session.id.toLowerCase()) || session.id,
-      tasks: await Promise.all(tasks.map(task => readBoardTask(task, columns))) };
+      tasks: await Promise.all(tasks.map(task => readBoardTask(task, session.columns))) };
   }));
 }
 
-module.exports = { readJson, listSessions, listTasks, listWorktrees, readBoard };
+module.exports = { readJson, listSessions, listTasks, listWorktrees, readBoard, columnsSetting };

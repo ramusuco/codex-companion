@@ -1,13 +1,22 @@
 const vscode = require('vscode');
 const path = require('node:path');
-const { readBoard } = require('./work-board-data');
+const { readBoard, columnsSetting } = require('./work-board-data');
 
 const workspaceSessions = '.codex-companion/sessions';
 
 function readWorkspaceBoard(context, getConversationNames) {
-  const roots = (vscode.workspace.workspaceFolders || []).map(folder => path.join(folder.uri.fsPath, workspaceSessions));
-  if (context.storageUri) roots.push(path.join(context.storageUri.fsPath, 'sessions'));
-  return readBoard(roots, getConversationNames);
+  const folders = vscode.workspace.workspaceFolders || [];
+  const scopes = new Map(folders.map(({ uri }) => [path.join(uri.fsPath, workspaceSessions), uri]));
+  if (context.storageUri) {
+    // Old workspace-storage boards have no folder identity in a multi-root window.
+    scopes.set(path.join(context.storageUri.fsPath, 'sessions'), folders.length === 1 ? folders[0].uri : undefined);
+  }
+  return readBoard([...scopes.keys()], getConversationNames, root =>
+    vscode.workspace.getConfiguration(undefined, scopes.get(root)).get(columnsSetting));
+}
+
+function configureBoardColumns() {
+  return vscode.commands.executeCommand('workbench.action.openSettings', '@id:' + columnsSetting);
 }
 
 function watchBoard(context, onChange) {
@@ -18,7 +27,10 @@ function watchBoard(context, onChange) {
   };
   context.subscriptions.push(
     { dispose() { clearTimeout(timer); } },
-    vscode.workspace.onDidChangeWorkspaceFolders(refresh)
+    vscode.workspace.onDidChangeWorkspaceFolders(refresh),
+    vscode.workspace.onDidChangeConfiguration(event => {
+      if (event.affectsConfiguration(columnsSetting)) refresh();
+    })
   );
   function watch(pattern) {
     const watcher = vscode.workspace.createFileSystemWatcher(pattern);
@@ -36,4 +48,4 @@ function watchBoard(context, onChange) {
   return refresh;
 }
 
-module.exports = { readWorkspaceBoard, watchBoard };
+module.exports = { readWorkspaceBoard, watchBoard, configureBoardColumns };

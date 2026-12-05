@@ -89,6 +89,12 @@
         "title": "Refresh Work Board",
         "category": "codex-companion",
         "icon": "$(refresh)"
+      },
+      {
+        "command": "codexCompanion.configureBoardColumns",
+        "title": "Configure Work Board Columns",
+        "category": "codex-companion",
+        "icon": "$(gear)"
       }
     ],
     "views": {
@@ -136,7 +142,12 @@
         {
           "command": "codexCompanion.refreshBoard",
           "when": "view == codexCompanion.sessions && codexCompanion.boardActive",
-          "group": "navigation"
+          "group": "navigation@2"
+        },
+        {
+          "command": "codexCompanion.configureBoardColumns",
+          "when": "view == codexCompanion.sessions && codexCompanion.boardActive",
+          "group": "navigation@1"
         }
       ],
       "editor/title": [
@@ -180,6 +191,33 @@
           "minimum": 1,
           "maximum": 5000,
           "description": "Maximum number of recent conversations to display."
+        },
+        "codexCompanion.workBoard.columns": {
+          "type": "array",
+          "scope": "resource",
+          "description": "Ordered state columns shared by Work Board sessions. Set an empty list to show only repositories and branches.",
+          "items": {
+            "type": "object",
+            "required": ["name", "instruction"],
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string",
+                "pattern": "\\S",
+                "description": "Unique column name and exact key in each task's state.json."
+              },
+              "instruction": {
+                "type": "string",
+                "pattern": "\\S",
+                "description": "When and how Codex should update this column."
+              }
+            }
+          },
+          "default": [
+            { "name": "Progress", "instruction": "Record the current stage of the task. Mark it Done when the requested work is complete." },
+            { "name": "Test Results", "instruction": "Record the latest test results, including failures and skipped tests." },
+            { "name": "Merge Status", "instruction": "Verify whether the target branch contains the task's changes before recording its merge status." }
+          ]
         }
       }
     }

@@ -6,7 +6,7 @@ const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const gitExec = require('node:util').promisify(execFile);
-const { readJson, listSessions, listTasks, listWorktrees, readBoard } = require('../src/work-board-data');
+const { readJson, listSessions, listTasks, listWorktrees, readBoard, columnsSetting } = require('../src/work-board-data');
 const { readConversationNames } = require('../src/backend');
 
 async function git(cwd, ...args) {
@@ -48,6 +48,8 @@ test('the skill copied from the extension README matches the standalone file', a
   const block = readme.replaceAll('\r\n', '\n').match(/^````markdown\n([\s\S]*?)\n````$/m);
   assert.ok(block, 'copyable skill in README');
   assert.equal(block[1], skill.replaceAll('\r\n', '\n').trimEnd());
+  const defaults = require('../package.json').contributes.configuration.properties[columnsSetting].default;
+  for (const { name, instruction } of defaults) assert.ok(block[1].includes('`' + name + '` — ' + instruction));
 });
 
 test('reading the board leaves an unused workspace untouched and ignores empty legacy boxes', async t => {
@@ -127,6 +129,111 @@ test('a rename follows its UUID across workspaces even when two conversations ha
   assert.equal(renamed.find(row => row.id === second).title, 'Same name');
 });
 
+test('column settings apply across sessions, respect folder overrides and refresh an open board', async t => {
+  const dir = await scratch(t);
+  const [shared, other, storage] = ['shared', 'other', 'storage'].map(name => ({ fsPath: path.join(dir, name) }));
+  const state = { Progress: 'Done', Review: 'Approved', Unlisted: 'hidden' };
+  const savedFiles = [];
+  async function addSession(root) {
+    const id = randomUUID();
+    const session = path.join(root, id);
+    const task = path.join(session, 'tasks', 'one');
+    await fs.mkdir(task, { recursive: true });
+    await writeJson(path.join(session, 'columns.json'), { Unlisted: 'Old session override' });
+    await writeJson(path.join(task, 'task.json'), { title: 'Task' });
+    const file = path.join(task, 'state.json');
+    await writeJson(file, state);
+    savedFiles.push(file);
+    return id;
+  }
+  const root = path.join(shared.fsPath, '.codex-companion', 'sessions');
+  const first = await addSession(root), second = await addSession(root);
+  const separate = await addSession(path.join(other.fsPath, '.codex-companion', 'sessions'));
+  const legacy = await addSession(path.join(storage.fsPath, 'sessions'));
+  const defaultBoard = await readBoard([root]);
+  assert.deepEqual(defaultBoard[0].tasks[0].rows.map(row => row.label), ['Progress', 'Test Results', 'Merge Status']);
+
+  const personal = [{ name: 'Review', instruction: 'Use the PR decision.' }];
+  const folderColumns = new Map([[other.fsPath, []]]);
+  const context = { storageUri: storage, subscriptions: [] };
+  const noop = () => ({ dispose() {} });
+  let configurationChanged, openedSettings;
+  const vscode = {
+    RelativePattern: class {},
+    commands: { executeCommand: (...args) => { openedSettings = args; } },
+    workspace: {
+      workspaceFolders: [shared, other].map(uri => ({ uri })),
+      getConfiguration(section, uri) {
+        assert.equal(section, undefined);
+        return { get(key) { assert.equal(key, columnsSetting); return folderColumns.get(uri?.fsPath) ?? personal; } };
+      },
+      onDidChangeWorkspaceFolders: noop,
+      onDidChangeConfiguration(listener) { configurationChanged = listener; return noop(); },
+      createFileSystemWatcher: () => ({ onDidChange: noop, onDidCreate: noop, onDidDelete: noop, dispose() {} })
+    }
+  };
+  const Module = require('node:module');
+  const load = Module._load;
+  const stub = t.mock.method(Module, '_load', function (id, ...args) {
+    return id === 'vscode' ? vscode : load.call(this, id, ...args);
+  });
+  const { configureBoardColumns, readWorkspaceBoard, watchBoard } = require('../src/work-board');
+  stub.mock.restore();
+  await configureBoardColumns();
+  assert.deepEqual(openedSettings, ['workbench.action.openSettings', '@id:' + columnsSetting]);
+
+  const rows = (board, id) => board.find(session => session.id === id).tasks[0].rows;
+  const { UsageView } = require('../src/usage-view');
+  let shownBoard, html;
+  const panel = new UsageView(() => ({}), () => {}, undefined, undefined, {
+    async read() { shownBoard = await readWorkspaceBoard(context); return shownBoard; }
+  });
+  panel.view = { visible: true, webview: { postMessage(message) { html = message.html; } } };
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  t.after(() => panel.selectTab('chats'));
+  await panel.selectTab('board');
+  const before = shownBoard;
+  assert.match(html, /title="Use the PR decision\."/);
+  for (const id of [first, second, legacy]) {
+    assert.deepEqual(rows(before, id), [{ label: 'Review', value: 'Approved', hint: 'Use the PR decision.' }]);
+  }
+  assert.deepEqual(rows(before, separate), []);
+
+  let refreshed;
+  watchBoard(context, () => { refreshed = panel.refreshBoard(); });
+  t.after(() => context.subscriptions.forEach(item => item.dispose()));
+  configurationChanged({ affectsConfiguration: () => false });
+  t.mock.timers.tick(150);
+  assert.equal(refreshed, undefined);
+
+  folderColumns.set(shared.fsPath, [
+    { name: 'Progress', instruction: 'Record the stage.' }, { name: 'constructor', instruction: 'Custom key.' },
+    { name: 'Review', instruction: 'Updated rule.' }, { name: 'Review', instruction: 'Duplicate.' }, null
+  ]);
+  configurationChanged({ affectsConfiguration: key => key === columnsSetting });
+  t.mock.timers.tick(150);
+  assert.ok(refreshed);
+  await refreshed;
+  const updated = shownBoard;
+  assert.match(html, /title="Updated rule\."/);
+  for (const id of [first, second]) {
+    assert.deepEqual(rows(updated, id), [
+      { label: 'Progress', value: 'Done', hint: 'Record the stage.' },
+      { label: 'constructor', value: '—', hint: 'Custom key.' },
+      { label: 'Review', value: 'Approved', hint: 'Updated rule.' }
+    ]);
+  }
+  assert.deepEqual(rows(updated, separate), []);
+  assert.deepEqual(rows(updated, legacy), rows(before, legacy));
+  vscode.workspace.workspaceFolders = [{ uri: shared }];
+  assert.deepEqual(rows(await readWorkspaceBoard(context), legacy), rows(updated, first));
+  folderColumns.set(shared.fsPath, []);
+  assert.deepEqual(rows(await readWorkspaceBoard(context), first), []);
+  folderColumns.delete(shared.fsPath);
+  assert.deepEqual(rows(await readWorkspaceBoard(context), first), rows(before, first));
+  for (const file of savedFiles) assert.deepEqual(await readJson(file), state);
+});
+
 test('the board reads four Git worktrees from two agent-written task records', async t => {
   const dir = await scratch(t);
   const repos = await Promise.all(['frontend', 'backend'].map(name => makeRepository(dir, name)));
@@ -134,8 +241,9 @@ test('the board reads four Git worktrees from two agent-written task records', a
   const sessionDir = path.join(root, randomUUID());
   await fs.mkdir(sessionDir, { recursive: true });
   await writeJson(path.join(sessionDir, 'session.json'), { title: 'カート機能の改修' });
-  const columns = { '次の一手': '再開時に最初に行うことを書く' };
-  await writeJson(path.join(sessionDir, 'columns.json'), columns);
+  const columns = [{ name: '次の一手', instruction: '再開時に最初に行うことを書く' }];
+  const legacyFile = path.join(sessionDir, 'columns.json');
+  await writeJson(legacyFile, { '次の一手': 'Old rule' });
   const tasks = [
     { id: 'favorites', title: 'お気に入り機能開発', branch: 'feat/favorites', next: 'お気に入りのテストを書く' },
     { id: 'purchase-history', title: '購入履歴', branch: 'feat/purchase-history', next: '' }
@@ -168,16 +276,21 @@ test('the board reads four Git worktrees from two agent-written task records', a
     }
   }
   assert.equal(checkouts.size, 4);
-  const [boardSession] = await readBoard([path.join(dir, 'empty'), root]);
+  const [boardSession] = await readBoard([path.join(dir, 'empty'), root], undefined, () => columns);
   assert.equal(boardSession.title, session.id);
   for (const task of tasks) {
     const visible = boardSession.tasks.find(row => row.title === task.title);
     assert.deepEqual(visible.rows.filter(row => row.worktree).map(row => [row.label, row.value]),
       [['backend', task.branch], ['frontend', task.branch]]);
     assert.deepEqual(visible.rows.find(row => row.label === '次の一手'),
-      { label: '次の一手', value: task.next || '—', hint: columns['次の一手'] });
+      { label: '次の一手', value: task.next || '—', hint: columns[0].instruction });
   }
-  assert.deepEqual(await readJson(session.columnsFile), columns);
+  const [branchesOnly] = await readBoard([root], undefined, () => []);
+  for (const task of branchesOnly.tasks) {
+    assert.equal(task.rows.length, 2);
+    assert.ok(task.rows.every(row => row.worktree));
+  }
+  assert.deepEqual(await readJson(legacyFile), { '次の一手': 'Old rule' });
   for (const repo of repos) assert.equal(await git(repo, 'branch', '--show-current'), 'main');
 });
 

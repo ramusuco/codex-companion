@@ -8,7 +8,7 @@ const fs = require('node:fs');
 const { TelemetryReader } = require('./telemetry');
 const { parseLimits } = require('./limits');
 const { UsageView } = require('./usage-view');
-const { readWorkspaceBoard, watchBoard } = require('./work-board');
+const { readWorkspaceBoard, watchBoard, configureBoardColumns } = require('./work-board');
 const { createRightmostOpener } = require('./editor-target');
 
 function activate(context) {
@@ -255,6 +255,7 @@ function activate(context) {
     equalizeWidths: () => vscode.commands.executeCommand('workbench.action.evenEditorWidths'),
     search, refresh: () => Promise.all([refresh(), refreshLimits()]), restore, refreshLimits,
     refreshBoard: () => usageView.refreshBoard(),
+    configureBoardColumns,
     rename: row => manage(() => rename(row)),
     archive: row => manage(() => archive(row)),
     unarchive: () => manage(unarchive)
@@ -283,10 +284,12 @@ function activate(context) {
     vscode.window.tabGroups.onDidChangeTabGroups(scheduleSave),
     vscode.window.onDidChangeWindowState(state => { if (state.focused) scheduleBoardRefresh(); }),
     vscode.workspace.onDidChangeConfiguration(event => {
-      if (event.affectsConfiguration('codexCompanion')) {
+      if (event.affectsConfiguration('codexCompanion.codexHome')) {
         watch(); scheduleBoardRefresh(); refreshAfterChange().catch(report);
         limits = undefined; limitsError = undefined; limitsAttemptedAt = 0;
         refreshLimits().catch(report);
+      } else if (event.affectsConfiguration('codexCompanion.maxSessions')) {
+        refreshAfterChange().catch(report);
       }
     }),
     { dispose() { telemetryDisposed = true; clearInterval(telemetryTimer); clearTimeout(saveTimer); watcher?.dispose(); } }
