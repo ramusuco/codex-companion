@@ -18,12 +18,14 @@ Store work for the conversation in `.codex-companion/sessions/<session-id>/`. Re
 
 ## Update the board
 
-Create directories and UTF-8 JSON files as needed. Preserve existing definitions and other tasks' values. Use English for new board text unless the user specifies another language.
+Create directories and UTF-8 JSON files as needed. Preserve existing definitions and other tasks' values.
+
+Copy a task title supplied by the user verbatim, including mixed-language wording. When writing a title or a free-form progress, test, or merge note, use the language of the user's request for that task unless they specify another. Keep existing titles on resume unless the user asks to rename them. Preserve configured column names, explicitly required status values, and Git identifiers exactly as given.
 
 - Identify the conversation by the session ID in the directory name. The extension retrieves the conversation name from Codex and follows renames. Save task titles in each task's `task.json`.
 - Read the effective `codexCompanion.workBoard.columns` setting for the original workspace folder when starting or resuming. For JSON settings, check that folder's `.vscode/settings.json`, then the `settings` object in the active `.code-workspace` file, then the active remote and user profile settings as applicable. VS Code settings allow comments and trailing commas. Use the first explicitly configured list, including an empty list.
 - The built-in columns apply when the setting has no override.
-  - `Progress` — Record the current stage of the task. Mark it Done when the requested work is complete.
+  - `Progress` — Record the current stage of the task and indicate when the requested work is complete.
   - `Test Results` — Record the latest test results, including failures and skipped tests.
   - `Merge Status` — Verify whether the target branch contains the task's changes before recording its merge status.
 - The user owns the column definitions. During task work, update values only for configured names and follow each `instruction`. Change the settings only on an explicit configuration request. An empty list means there are no state values to update.
@@ -31,7 +33,7 @@ Create directories and UTF-8 JSON files as needed. Preserve existing definitions
 
 ```json
 {
-  "title": "Develop favorites",
+  "title": "お気に入り機能の開発",
   "worktrees": [
     { "repo": "C:/projects/frontend", "branch": "feat/favorites", "directory": "worktrees/frontend" },
     { "repo": "C:/projects/backend", "branch": "feat/favorites", "directory": "worktrees/backend" }

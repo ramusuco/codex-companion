@@ -214,7 +214,7 @@
             }
           },
           "default": [
-            { "name": "Progress", "instruction": "Record the current stage of the task. Mark it Done when the requested work is complete." },
+            { "name": "Progress", "instruction": "Record the current stage of the task and indicate when the requested work is complete." },
             { "name": "Test Results", "instruction": "Record the latest test results, including failures and skipped tests." },
             { "name": "Merge Status", "instruction": "Verify whether the target branch contains the task's changes before recording its merge status." }
           ]
