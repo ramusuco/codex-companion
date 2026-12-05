@@ -71,9 +71,12 @@ function renderUsage(state, nonce, now = Date.now()) {
     html, body { height:100%; }
     body { margin:0; display:flex; flex-direction:column; overflow:hidden; color:var(--vscode-foreground); background:var(--vscode-sideBar-background); font:var(--vscode-font-size,13px) var(--vscode-font-family, sans-serif); }
     .allowance { padding:12px 16px; flex:0 1 auto; max-height:45%; overflow:auto; border-bottom:1px solid var(--vscode-widget-border, #8884); }
-    .tabs { flex:none; display:flex; gap:12px; padding:0 12px; border-bottom:1px solid var(--vscode-widget-border, #8884); }
+    .panel-header { flex:none; display:flex; align-items:center; flex-wrap:wrap; gap:0 8px; padding:0 12px; border-bottom:1px solid var(--vscode-widget-border, #8884); }
+    .tabs { display:flex; gap:12px; }
     .tabs button { padding:6px 3px; min-height:32px; border-bottom:2px solid transparent; color:var(--vscode-descriptionForeground); }
     .tabs button[aria-selected="true"] { color:var(--vscode-foreground); border-bottom-color:var(--vscode-panelTitle-activeBorder,var(--vscode-focusBorder)); }
+    #column-settings { margin:3px 0 3px auto; padding:3px 8px; min-height:24px; border:1px solid var(--vscode-button-border, transparent); border-radius:3px; background:var(--vscode-button-secondaryBackground, #5554); color:var(--vscode-button-secondaryForeground, var(--vscode-foreground)); }
+    #column-settings:hover { background:var(--vscode-button-secondaryHoverBackground, var(--vscode-toolbar-hoverBackground)); }
     .tab-page { flex:1; min-height:0; }
     #chats-page { display:flex; flex-direction:column; }
     #board-page { overflow:auto; padding:6px 12px; }
@@ -148,10 +151,13 @@ function renderUsage(state, nonce, now = Date.now()) {
     .empty { color:var(--vscode-descriptionForeground); line-height:1.5; padding:4px 0; }
     body.vscode-high-contrast .meter, body.vscode-high-contrast-light .meter { outline:1px solid var(--vscode-contrastBorder); }
     </style></head><body>
-    <div class="tabs" role="tablist" aria-label="codex-companion">
-      <button id="chats-tab" role="tab" aria-controls="chats-page" aria-selected="true">Conversations</button>
-      <button id="board-tab" role="tab" aria-controls="board-page" aria-selected="false" tabindex="-1">Work Board</button>
-    </div>
+    <header class="panel-header">
+      <div class="tabs" role="tablist" aria-label="codex-companion">
+        <button id="chats-tab" role="tab" aria-controls="chats-page" aria-selected="true">Conversations</button>
+        <button id="board-tab" role="tab" aria-controls="board-page" aria-selected="false" tabindex="-1">Work Board</button>
+      </div>
+      <button id="column-settings" type="button" data-action="configureBoardColumns" aria-label="Open Column Settings in settings.json" hidden>Column Settings</button>
+    </header>
     <section id="chats-page" class="tab-page" role="tabpanel" aria-labelledby="chats-tab">
       <section class="allowance" aria-label="Account allowance">
         <div id="allowance">${renderAllowance(state, now)}</div>
@@ -168,7 +174,7 @@ function renderUsage(state, nonce, now = Date.now()) {
     </body></html>`;
 }
 
-const GLOBAL_ACTIONS = new Set(['new', 'refreshLimits']);
+const GLOBAL_ACTIONS = new Set(['new', 'refreshLimits', 'configureBoardColumns']);
 const SESSION_ACTIONS = new Set(['open', 'rename', 'archive', 'togglePin']);
 
 class UsageView {

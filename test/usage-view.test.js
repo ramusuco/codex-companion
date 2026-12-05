@@ -28,6 +28,7 @@ test('combined panel escapes service labels and restricts scripts with a nonce',
   assert.match(html, /<html lang="en">/);
   assert.match(html, />Conversations<\/button>/);
   assert.match(html, />Work Board<\/button>/);
+  assert.match(html, /<button id="column-settings"[^>]*data-action="configureBoardColumns"[^>]*>Column Settings<\/button>/);
   assert.equal((html.match(/<script/g) || []).length, 1);
 });
 test('loading, missing allowance and stale data render explicit states without a full bar', () => {
@@ -88,13 +89,14 @@ test('webview only dispatches allowed actions for currently listed conversations
   await provider.handleAction({ action: 'openBeside', id: row.id });
   await provider.handleAction({ action: 'archive', id: row.id });
   await provider.handleAction({ action: 'refreshLimits' });
+  await provider.handleAction({ action: 'configureBoardColumns', id: row.id, path: 'ignored' });
   await provider.handleAction({ action: 'executeCommand', id: row.id });
   await provider.handleAction({ action: '__proto__', id: row.id });
   await provider.handleAction({ action: 'archive', id: 'not-in-list' });
   await provider.handleAction(null);
   state = { sessions: [] };
   await provider.handleAction({ action: 'archive', id: row.id });
-  assert.deepEqual(calls, [['rename', row], ['archive', row], ['refreshLimits']]);
+  assert.deepEqual(calls, [['rename', row], ['archive', row], ['refreshLimits'], ['configureBoardColumns']]);
 });
 
 test('the board escapes agent-written labels, directories, definitions and values', () => {

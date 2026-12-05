@@ -11,6 +11,7 @@
   function selectTab(name, notify = true) {
     if (activeTab === name) return;
     activeTab = name;
+    document.getElementById('column-settings').hidden = name !== 'board';
     for (const tab of tabNames) {
       const selected = tab === name;
       const button = document.getElementById(tab + '-tab');

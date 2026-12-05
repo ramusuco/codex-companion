@@ -15,8 +15,35 @@ function readWorkspaceBoard(context, getConversationNames) {
     vscode.workspace.getConfiguration(undefined, scopes.get(root)).get(columnsSetting));
 }
 
-function configureBoardColumns() {
-  return vscode.commands.executeCommand('workbench.action.openSettings', '@id:' + columnsSetting);
+async function configureBoardColumns() {
+  const { workspaceFile, workspaceFolders: folders = [] } = vscode.workspace;
+  const settings = vscode.workspace.getConfiguration().inspect(columnsSetting);
+  const overrides = workspaceFile ? folders.filter(folder =>
+    vscode.workspace.getConfiguration(undefined, folder.uri).inspect(columnsSetting)?.workspaceFolderValue !== undefined) : [];
+  const files = overrides.map(folder => ({
+    label: folder.name, description: folder.uri.fsPath, uri: vscode.Uri.joinPath(folder.uri, '.vscode', 'settings.json')
+  }));
+  if (!files.length || overrides.length < folders.length || settings?.workspaceValue !== undefined) {
+    if ((workspaceFile || folders.length) && (settings?.workspaceValue !== undefined || settings?.globalValue === undefined)) {
+      files.unshift({ label: 'Workspace Settings', command: 'workbench.action.openWorkspaceSettingsFile' });
+    } else if (settings?.globalRemoteValue !== undefined) {
+      files.unshift({ label: 'Remote Settings', command: 'workbench.action.openRemoteSettingsFile' });
+    } else {
+      files.unshift({ label: 'User Settings', command: 'workbench.action.openSettingsJson' });
+    }
+  }
+  const file = files.length === 1 ? files[0] : await vscode.window.showQuickPick(files, {
+    placeHolder: 'Choose the column settings file to open'
+  });
+  if (!file) return;
+  if (file.command) {
+    return vscode.commands.executeCommand(file.command, { revealSetting: { key: columnsSetting } });
+  }
+  // The native folder settings command always asks for a folder, even when its URI is known.
+  const document = await vscode.workspace.openTextDocument(file.uri);
+  const setting = await vscode.commands.executeCommand('vscode.executeDocumentSymbolProvider', document.uri)
+    .then(symbols => symbols?.find(symbol => symbol.name === columnsSetting), () => undefined);
+  return vscode.window.showTextDocument(document, { preview: false, selection: setting?.selectionRange ?? setting?.location?.range });
 }
 
 function watchBoard(context, onChange) {

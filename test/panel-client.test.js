@@ -21,7 +21,7 @@ function setup(savedState) {
   nodes.empty = element();
   nodes.search = element();
   nodes['no-matches'] = element();
-  for (const id of ['chats-tab', 'board-tab', 'chats-page', 'board-page']) nodes[id] = element();
+  for (const id of ['chats-tab', 'board-tab', 'chats-page', 'board-page', 'column-settings']) nodes[id] = element();
   const document = {
     getElementById: id => nodes[id],
     addEventListener: (type, fn) => { events[type] = fn; },
@@ -139,6 +139,21 @@ test('switching tabs preserves the conversation list and search, including a sea
   assert.equal(nodes.search.value, 'img');
   assert.equal(nodes.sessions.children[0], row);
   assert.deepEqual(sent.slice(-2), [{ action: 'selectTab', tab: 'chats' }, { action: 'searchFocused' }]);
+});
+
+test('Column Settings stays available through board updates and opens from the restored tab', () => {
+  const { nodes, events, sent } = setup({ tab: 'board' });
+  const button = nodes['column-settings'];
+  assert.equal(button.hidden, false);
+  events.message({ data: { type: 'board', html: '<p>No work recorded yet.</p>' } });
+  button.dataset.action = 'configureBoardColumns';
+  button.closest = () => null;
+  events.click({ target: { closest: () => button } });
+  assert.deepEqual(sent.at(-1), { action: 'configureBoardColumns' });
+  nodes['chats-tab'].click();
+  assert.equal(button.hidden, true);
+  nodes['board-tab'].click();
+  assert.equal(button.hidden, false);
 });
 
 test('the selected tab is restored and keyboard navigation moves selection and focus together', () => {

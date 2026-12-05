@@ -157,10 +157,9 @@ test('column settings apply across sessions, respect folder overrides and refres
   const folderColumns = new Map([[other.fsPath, []]]);
   const context = { storageUri: storage, subscriptions: [] };
   const noop = () => ({ dispose() {} });
-  let configurationChanged, openedSettings;
+  let configurationChanged;
   const vscode = {
     RelativePattern: class {},
-    commands: { executeCommand: (...args) => { openedSettings = args; } },
     workspace: {
       workspaceFolders: [shared, other].map(uri => ({ uri })),
       getConfiguration(section, uri) {
@@ -177,10 +176,8 @@ test('column settings apply across sessions, respect folder overrides and refres
   const stub = t.mock.method(Module, '_load', function (id, ...args) {
     return id === 'vscode' ? vscode : load.call(this, id, ...args);
   });
-  const { configureBoardColumns, readWorkspaceBoard, watchBoard } = require('../src/work-board');
+  const { readWorkspaceBoard, watchBoard } = require('../src/work-board');
   stub.mock.restore();
-  await configureBoardColumns();
-  assert.deepEqual(openedSettings, ['workbench.action.openSettings', '@id:' + columnsSetting]);
 
   const rows = (board, id) => board.find(session => session.id === id).tasks[0].rows;
   const { UsageView } = require('../src/usage-view');

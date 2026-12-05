@@ -16,7 +16,7 @@ Open **codex-companion** in Explorer or drag its view to the bottom panel. **Con
 
 ### Configure columns in Settings
 
-In the **Work Board** tab, select the **Configure Work Board Columns** gear. Choose **User** for your personal defaults or **Workspace** for this project, then select **Edit in settings.json**. In a multi-root workspace you can also override the list for an individual folder. Every conversation and task in that scope uses the same ordered list.
+In the **Work Board** tab, select **Column Settings** to open the JSON file that defines your columns. The editor jumps to `codexCompanion.workBoard.columns` when the setting exists. With the built-in defaults, the button opens workspace settings, or user settings in a window without a workspace. If several folders use different settings files, choose the file you want to edit. Every conversation and task in that scope uses the same ordered list.
 
 ```json
 {

@@ -92,7 +92,7 @@
       },
       {
         "command": "codexCompanion.configureBoardColumns",
-        "title": "Configure Work Board Columns",
+        "title": "Open Work Board Column Settings (JSON)",
         "category": "codex-companion",
         "icon": "$(gear)"
       }
@@ -141,11 +141,6 @@
         },
         {
           "command": "codexCompanion.refreshBoard",
-          "when": "view == codexCompanion.sessions && codexCompanion.boardActive",
-          "group": "navigation@2"
-        },
-        {
-          "command": "codexCompanion.configureBoardColumns",
           "when": "view == codexCompanion.sessions && codexCompanion.boardActive",
           "group": "navigation@1"
         }
