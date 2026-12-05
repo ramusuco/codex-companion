@@ -3,11 +3,30 @@ const { describeWindow } = require('./limits');
 const { describeTelemetry } = require('./telemetry');
 const { readFileSync } = require('node:fs');
 const path = require('node:path');
+const codiconFont = readFileSync(path.join(__dirname, 'media', 'codicon.ttf')).toString('base64');
 
 function escapeHtml(value) {
   return String(value).replace(/[&<>"']/g, char => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
   })[char]);
+}
+
+function renderBoardTask(task) {
+  const rows = task.rows.map(({ label, value, hint, worktree }) => `<div title="${escapeHtml(hint)}">
+    <dt>${worktree ? '<span class="codicon codicon-branch" aria-hidden="true"></span>' : ''}${escapeHtml(label)}</dt>
+    <dd>${escapeHtml(value)}</dd></div>`).join('');
+  return `<details class="board-task" data-key="task/${escapeHtml(task.dir)}">
+    <summary>${escapeHtml(task.title)}</summary>
+    ${rows ? '<dl>' + rows + '</dl>' : '<p class="board-empty">まだ記録がありません。</p>'}
+  </details>`;
+}
+
+function renderBoard(sessions) {
+  if (!sessions.length) return '<p class="board-empty">作業の記録はまだありません。導入手順は拡張機能の README にあります。</p>';
+  return sessions.map(session => `<details class="board-session" data-key="session/${escapeHtml(session.dir)}" open>
+    <summary title="${escapeHtml(session.dir)}">${escapeHtml(session.title)}</summary>
+    ${session.tasks.length ? session.tasks.map(renderBoardTask).join('') : '<p class="board-empty">タスクはまだありません。</p>'}
+  </details>`).join('');
 }
 
 function renderAllowance({ limits, error, refreshing }, now = Date.now()) {
@@ -38,28 +57,54 @@ function renderAllowance({ limits, error, refreshing }, now = Date.now()) {
 function renderUsage(state, nonce, now = Date.now()) {
   return `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; style-src-attr 'unsafe-inline';">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; style-src-attr 'unsafe-inline'; font-src data:;">
     <style nonce="${nonce}">
+    @font-face { font-family:Codicon; src:url(data:font/ttf;base64,${codiconFont}) format('truetype'); }
+    .codicon { display:inline-block; font:normal 16px/1 Codicon; }
+    .codicon-pin::before { content:'\\eb2b'; }
+    .codicon-pinned::before, .is-pinned .codicon-pin::before { content:'\\eba0'; }
+    .codicon-edit::before { content:'\\ea73'; }
+    .codicon-archive::before { content:'\\ea98'; }
+    .codicon-ellipsis::before { content:'\\ea7c'; }
+    .codicon-branch::before { content:'\\ea68'; }
     :root { color-scheme: light dark; }
     html, body { height:100%; }
     body { margin:0; display:flex; flex-direction:column; overflow:hidden; color:var(--vscode-foreground); background:var(--vscode-sideBar-background); font:var(--vscode-font-size,13px) var(--vscode-font-family, sans-serif); }
     .allowance { padding:12px 16px; flex:0 1 auto; max-height:45%; overflow:auto; border-bottom:1px solid var(--vscode-widget-border, #8884); }
-    .heading { display:flex; align-items:center; justify-content:space-between; gap:8px; }
-    .heading .eyebrow { margin:0; }
-    .sessions-heading { padding:12px 16px 6px; flex:none; }
-    .search-box { padding:4px 12px 8px; flex:none; }
+    .tabs { flex:none; display:flex; gap:12px; padding:0 12px; border-bottom:1px solid var(--vscode-widget-border, #8884); }
+    .tabs button { padding:6px 3px; min-height:32px; border-bottom:2px solid transparent; color:var(--vscode-descriptionForeground); }
+    .tabs button[aria-selected="true"] { color:var(--vscode-foreground); border-bottom-color:var(--vscode-panelTitle-activeBorder,var(--vscode-focusBorder)); }
+    .tab-page { flex:1; min-height:0; }
+    #chats-page { display:flex; flex-direction:column; }
+    #board-page { overflow:auto; padding:6px 12px; }
+    #board-page summary { cursor:pointer; padding:5px 2px; overflow-wrap:anywhere; }
+    #board-page summary:hover { background:var(--vscode-list-hoverBackground); }
+    #board-page summary:focus-visible { outline:1px solid var(--vscode-focusBorder); outline-offset:-1px; }
+    .board-session > summary { font-weight:600; }
+    .board-session + .board-session { margin-top:4px; }
+    .board-task { margin-inline-start:14px; }
+    .board-task dl { margin:2px 0 8px 6px; padding-inline-start:12px; border-inline-start:1px solid var(--vscode-tree-indentGuidesStroke,#8884); }
+    .board-task dl > div { display:grid; grid-template-columns:minmax(0,min(38%,12rem)) minmax(0,1fr); gap:10px; padding:3px 0; }
+    .board-task dt, .board-task dd { margin:0; overflow-wrap:anywhere; }
+    .board-task dt, .board-empty { color:var(--vscode-descriptionForeground); }
+    .board-task dd { white-space:pre-wrap; }
+    .board-task .codicon { margin-inline-end:4px; font-size:13px; vertical-align:-2px; }
+    .board-empty { margin:6px 0; line-height:1.5; }
+    .board-session .board-empty { margin-inline-start:16px; }
+    .search-box { padding:10px 12px 8px; flex:none; }
     #search { box-sizing:border-box; width:100%; padding:5px 7px; color:var(--vscode-input-foreground); background:var(--vscode-input-background); border:1px solid var(--vscode-input-border, transparent); font:inherit; }
     #search:focus { outline:1px solid var(--vscode-focusBorder); }
-    .pin { color:var(--vscode-descriptionForeground); font-size:11px; flex-shrink:0; }
-    #sessions { flex:1; min-height:0; overflow:auto; padding:0 6px 8px; }
+    .pin { color:var(--vscode-descriptionForeground); font-size:13px; flex-shrink:0; }
+    #sessions { flex:1; min-height:0; overflow:auto; scrollbar-gutter:stable; padding:0 6px 8px; }
     button { font:inherit; color:inherit; background:transparent; border:0; cursor:pointer; }
     button:focus-visible { outline:1px solid var(--vscode-focusBorder); outline-offset:-1px; }
     button:hover { background:var(--vscode-toolbar-hoverBackground); }
-    .icon-button { padding:3px 6px; border-radius:4px; }
     .session { border-radius:4px; }
+    .session:not(.selected):hover { background:var(--vscode-list-hoverBackground); }
     .session.selected { background:var(--vscode-list-inactiveSelectionBackground); }
-    .session-main { display:flex; align-items:center; min-width:0; }
-    .open { display:flex; align-items:center; gap:7px; min-width:0; flex:1; text-align:left; padding:5px 6px; }
+    .session-main { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; }
+    .open { display:flex; align-items:center; gap:7px; min-width:0; overflow:hidden; text-align:left; padding:5px 6px; }
+    .open:hover { background:transparent; }
     .title { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
     .context { color:var(--vscode-descriptionForeground); opacity:.8; font-size:11px; white-space:nowrap; flex-shrink:0; }
     .state { width:14px; height:14px; flex-shrink:0; display:inline-flex; align-items:center; justify-content:center; }
@@ -70,11 +115,26 @@ function renderUsage(state, nonce, now = Date.now()) {
     .state.unknown { color:var(--vscode-disabledForeground); }
     @keyframes spin { to { transform:rotate(360deg); } }
     @media (prefers-reduced-motion:reduce) { .state.responding::before { animation:none; } }
-    .actions, .confirmation { padding:3px 6px 6px 27px; display:flex; flex-wrap:wrap; align-items:center; gap:4px; }
-    .actions button, .confirmation button { padding:3px 7px; border-radius:4px; font-size:11px; }
+    .actions { display:flex; gap:2px; }
+    .actions button, .action-toggle {
+      display:inline-flex; align-items:center; justify-content:center;
+      width:28px; height:28px; padding:0; border-radius:4px;
+      color:var(--vscode-icon-foreground,var(--vscode-foreground));
+    }
+    .actions button.is-pinned { color:var(--vscode-textLink-foreground); }
+    .action-toggle, .action-label { display:none; }
+    .confirmation { display:flex; flex-wrap:wrap; justify-content:flex-end; align-items:center; gap:4px; padding:3px 0 6px; }
+    .confirmation button { padding:3px 7px; border-radius:4px; font-size:11px; }
     .confirm { color:var(--vscode-errorForeground); background:color-mix(in srgb, var(--vscode-errorForeground) 15%, transparent); }
     [hidden] { display:none !important; }
-    .eyebrow { color:var(--vscode-descriptionForeground); font-size:11px; letter-spacing:.08em; text-transform:uppercase; margin:0 0 12px; }
+    @media (width < 600px) {
+      .action-toggle { display:inline-flex; }
+      .action-label { display:inline; }
+      .actions { grid-column:1 / -1; flex-wrap:wrap; gap:4px; padding:3px 6px 6px 27px; }
+      .actions button { width:auto; gap:5px; padding:0 7px; font-size:11px; }
+      .action-toggle[aria-expanded="false"] + .actions { display:none; }
+      .confirmation { justify-content:flex-start; padding-inline-start:27px; }
+    }
     .card + .card { margin-top:14px; padding-top:14px; border-top:1px solid var(--vscode-widget-border, #8884); }
     .label { font-weight:600; overflow-wrap:anywhere; }
     .amount { font-size:32px; font-weight:600; line-height:1.2; margin:0 0 10px; font-variant-numeric:tabular-nums; }
@@ -88,24 +148,35 @@ function renderUsage(state, nonce, now = Date.now()) {
     .empty { color:var(--vscode-descriptionForeground); line-height:1.5; padding:4px 0; }
     body.vscode-high-contrast .meter, body.vscode-high-contrast-light .meter { outline:1px solid var(--vscode-contrastBorder); }
     </style></head><body>
-    <section class="allowance" aria-label="Account allowance">
-      <div id="allowance">${renderAllowance(state, now)}</div>
+    <div class="tabs" role="tablist" aria-label="codex-companion" lang="ja">
+      <button id="chats-tab" role="tab" aria-controls="chats-page" aria-selected="true">会話</button>
+      <button id="board-tab" role="tab" aria-controls="board-page" aria-selected="false" tabindex="-1">作業ボード</button>
+    </div>
+    <section id="chats-page" class="tab-page" role="tabpanel" aria-labelledby="chats-tab">
+      <section class="allowance" aria-label="Account allowance">
+        <div id="allowance">${renderAllowance(state, now)}</div>
+      </section>
+      <div class="search-box"><input id="search" type="search" placeholder="Search conversations" aria-label="Search conversations" autocomplete="off"></div>
+      <div id="sessions" aria-label="Conversations"></div>
+      <div id="no-matches" class="empty" style="padding:8px 16px" hidden>No matching conversations.</div>
+      <div id="empty" class="empty" style="padding:8px 16px" hidden>No saved conversations yet. <button data-action="new">New conversation</button></div>
     </section>
-    <div class="heading sessions-heading"><div class="eyebrow">Conversations</div></div>
-    <div class="search-box"><input id="search" type="search" placeholder="Search conversations" aria-label="Search conversations" autocomplete="off"></div>
-    <div id="sessions" aria-label="Conversations"></div>
-    <div id="no-matches" class="empty" style="padding:8px 16px" hidden>No matching conversations.</div>
-    <div id="empty" class="empty" style="padding:8px 16px" hidden>No saved conversations yet. <button data-action="new">New conversation</button></div>
+    <section id="board-page" class="tab-page" role="tabpanel" aria-labelledby="board-tab" lang="ja" hidden>
+      <p class="board-empty" role="status">読み込み中…</p>
+    </section>
     <script nonce="${nonce}">${readFileSync(path.join(__dirname, 'panel-client.js'), 'utf8')}</script>
     </body></html>`;
 }
 
 const GLOBAL_ACTIONS = new Set(['new', 'refreshLimits']);
-const SESSION_ACTIONS = new Set(['open', 'openBeside', 'rename', 'archive', 'togglePin']);
+const SESSION_ACTIONS = new Set(['open', 'rename', 'archive', 'togglePin']);
 
 class UsageView {
-  constructor(getState, onVisible, onAction = () => {}, onError = () => {}) {
+  constructor(getState, onVisible, onAction = () => {}, onError = () => {}, board = {}) {
     this.getState = getState; this.onVisible = onVisible; this.onAction = onAction; this.onError = onError;
+    this.readBoard = board.read || (async () => []);
+    this.onTabChange = board.onTabChange || (() => {});
+    this.boardRequest = 0;
   }
   get visible() { return Boolean(this.view?.visible); }
   resolveWebviewView(view) {
@@ -113,13 +184,18 @@ class UsageView {
     view.webview.options = { enableScripts: true, localResourceRoots: [] };
     const messages = view.webview.onDidReceiveMessage(message => {
       if (this.view !== view) return;
-      if (message?.action === 'ready') { this.update(); if (this.searchPending) this.requestSearch(); return; }
+      if (message?.action === 'ready') {
+        this.selectTab(message.tab === 'board' ? 'board' : 'chats');
+        this.update();
+        if (this.searchPending) this.requestSearch();
+        return;
+      }
       if (message?.action === 'searchFocused') { this.searchPending = false; return; }
       this.handleAction(message).catch(this.onError);
     });
     view.webview.html = renderUsage(this.getState(), randomBytes(16).toString('hex'));
     const subscription = view.onDidChangeVisibility(() => {
-      if (view.visible) { this.update(); this.onVisible(); }
+      if (view.visible) { this.update(); this.onVisible(); this.refreshBoard(); }
     });
     view.onDidDispose(() => {
       subscription.dispose();
@@ -130,10 +206,33 @@ class UsageView {
   }
   async handleAction(message) {
     if (!message || typeof message.action !== 'string') return;
+    if (message.action === 'selectTab' && (message.tab === 'chats' || message.tab === 'board')) {
+      return this.selectTab(message.tab);
+    }
     if (GLOBAL_ACTIONS.has(message.action)) return this.onAction(message.action);
     if (!SESSION_ACTIONS.has(message.action) || typeof message.id !== 'string') return;
     const row = (this.getState().sessions || []).find(row => row.id === message.id);
     if (row) return this.onAction(message.action, row);
+  }
+  selectTab(tab) {
+    if (this.activeTab !== tab) {
+      this.activeTab = tab;
+      Promise.resolve(this.onTabChange(tab)).catch(this.onError);
+    }
+    return this.refreshBoard();
+  }
+  async refreshBoard() {
+    if (!this.visible || this.activeTab !== 'board') return;
+    const view = this.view;
+    const request = ++this.boardRequest;
+    let html;
+    try { html = renderBoard(await this.readBoard()); }
+    catch (error) {
+      html = `<p class="notice" role="status">作業ボードを読み込めませんでした。更新ボタンで再試行できます。<br>${escapeHtml(error.message || error)}</p>`;
+    }
+    if (this.view === view && this.visible && this.activeTab === 'board' && request === this.boardRequest) {
+      Promise.resolve(view.webview.postMessage({ type: 'board', html })).catch(this.onError);
+    }
   }
   requestSearch() {
     this.searchPending = true;
@@ -143,7 +242,8 @@ class UsageView {
     if (!this.view) return;
     const state = this.getState();
     const sessions = (state.sessions || []).map(row => ({
-      id: row.id, title: row.title || 'Untitled conversation', pinned: Boolean(row.pinned), ...describeTelemetry(row.telemetry)
+      id: row.id, title: row.title || 'Untitled conversation', pinned: Boolean(row.pinned),
+      ...describeTelemetry(row.telemetry)
     })).sort((a, b) => Number(b.pinned) - Number(a.pinned));
     Promise.resolve(this.view.webview.postMessage({
       type: 'update', allowance: renderAllowance(state), sessions
@@ -151,4 +251,4 @@ class UsageView {
   }
 }
 
-module.exports = { UsageView, renderUsage, renderAllowance };
+module.exports = { UsageView, renderUsage, renderAllowance, renderBoard };

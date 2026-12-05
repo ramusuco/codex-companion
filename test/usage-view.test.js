@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { renderUsage, renderAllowance, UsageView } = require('../src/usage-view');
+const { renderUsage, renderAllowance, renderBoard, UsageView } = require('../src/usage-view');
 const { parseLimits } = require('../src/limits');
 const now = 1792500000000;
 const limits = parseLimits({ rateLimits: {
@@ -74,6 +74,9 @@ test('webview only dispatches allowed actions for currently listed conversations
   const calls = [];
   const provider = new UsageView(() => state, () => {}, (...args) => calls.push(args));
   await provider.handleAction({ action: 'rename', id: row.id, title: 'forged' });
+  await provider.handleAction({ action: 'resumeConversation', id: row.id });
+  await provider.handleAction({ action: 'promote', id: row.id });
+  await provider.handleAction({ action: 'openBeside', id: row.id });
   await provider.handleAction({ action: 'archive', id: row.id });
   await provider.handleAction({ action: 'refreshLimits' });
   await provider.handleAction({ action: 'executeCommand', id: row.id });
@@ -83,4 +86,41 @@ test('webview only dispatches allowed actions for currently listed conversations
   state = { sessions: [] };
   await provider.handleAction({ action: 'archive', id: row.id });
   assert.deepEqual(calls, [['rename', row], ['archive', row], ['refreshLimits']]);
+});
+
+test('the board escapes agent-written labels, directories, definitions and values', () => {
+  const text = '<img src=x onerror="bad">';
+  const html = renderBoard([{ dir: text, title: text, tasks: [{ dir: text, title: text,
+    rows: [{ label: text, value: text, hint: text, worktree: true }] }] }]);
+  assert.doesNotMatch(html, /<img|onerror="bad"/);
+  assert.match(html, /&lt;img/);
+  assert.match(html, /codicon-branch/);
+  assert.match(renderBoard([]), /記録はまだありません/);
+});
+
+test('only the active board receives current disk reads, including after a failed refresh', async () => {
+  const pending = [], updates = [], tabs = [];
+  const board = { read: () => new Promise((resolve, reject) => pending.push({ resolve, reject })), onTabChange: tab => tabs.push(tab) };
+  const provider = new UsageView(() => ({}), () => {}, undefined, undefined, board);
+  provider.view = { visible: true, webview: { postMessage: message => updates.push(message) } };
+  await provider.refreshBoard();
+  assert.equal(pending.length, 0);
+  const first = provider.selectTab('board');
+  const second = provider.refreshBoard();
+  pending[1].reject(new Error('unreadable'));
+  await second;
+  assert.match(updates[0].html, /unreadable/);
+  pending[0].resolve([]);
+  await first;
+  assert.equal(updates.length, 1);
+  const retry = provider.refreshBoard();
+  pending[2].resolve([{ title: 'Saved session', dir: '/s', tasks: [] }]);
+  await retry;
+  assert.match(updates.at(-1).html, /Saved session/);
+  const late = provider.refreshBoard();
+  await provider.selectTab('chats');
+  pending[3].resolve([]);
+  await late;
+  assert.equal(updates.length, 2);
+  assert.deepEqual(tabs, ['board', 'chats']);
 });

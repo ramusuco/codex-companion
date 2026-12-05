@@ -8,6 +8,7 @@ const fs = require('node:fs');
 const { TelemetryReader } = require('./telemetry');
 const { parseLimits } = require('./limits');
 const { UsageView } = require('./usage-view');
+const { readWorkspaceBoard, watchBoard } = require('./work-board');
 const { createRightmostOpener } = require('./editor-target');
 
 function activate(context) {
@@ -33,12 +34,16 @@ function activate(context) {
       if (Date.now() - limitsAttemptedAt >= 60000) refreshLimits().catch(report);
     },
     (action, row) => commands[action](row),
-    error => report(error)
+    error => report(error),
+    {
+      read: () => readWorkspaceBoard(context, id => sessions.find(row => row.id === id)?.title),
+      onTabChange: tab => vscode.commands.executeCommand('setContext', 'codexCompanion.boardActive', tab === 'board')
+    }
   );
   const config = () => vscode.workspace.getConfiguration('codexCompanion');
   const home = () => config().get('codexHome') || process.env.CODEX_HOME || path.join(os.homedir(), '.codex');
   const output = vscode.window.createOutputChannel('codex-companion');
-  function backend(action) {
+  function binaryPath() {
     const extension = vscode.extensions.getExtension('openai.chatgpt');
     if (!extension) throw new Error('The official Codex extension is required.');
     if (process.platform === 'win32' && vscode.workspace.getConfiguration('chatgpt').get('runCodexInWindowsSubsystemForLinux')) {
@@ -48,7 +53,10 @@ function activate(context) {
     const arch = process.arch === 'arm64' ? 'aarch64' : 'x86_64';
     const binary = path.join(extension.extensionPath, 'bin', `${platform}-${arch}`, process.platform === 'win32' ? 'codex.exe' : 'codex');
     if (!fs.existsSync(binary)) throw new Error('The Codex executable could not be found in the official extension.');
-    return withServer(binary, home(), action);
+    return binary;
+  }
+  function backend(action) {
+    return withServer(binaryPath(), home(), action);
   }
   const report = (error) => {
     output.appendLine(String(error?.stack || error));
@@ -236,11 +244,13 @@ function activate(context) {
     watcher.onDidCreate(update);
     watcher.onDidDelete(update);
   }
+  watchBoard(context, () => usageView.refreshBoard());
   const commands = {
     new: () => manage(newSession),
-    open: openSession, openBeside: openSession,
+    open: openSession,
     equalizeWidths: () => vscode.commands.executeCommand('workbench.action.evenEditorWidths'),
     search, refresh: () => Promise.all([refresh(), refreshLimits()]), restore, refreshLimits,
+    refreshBoard: () => usageView.refreshBoard(),
     rename: row => manage(() => rename(row)),
     archive: row => manage(() => archive(row)),
     unarchive: () => manage(unarchive)

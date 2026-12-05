@@ -19,7 +19,7 @@
   ],
   "scripts": {
     "test": "node --test",
-    "check": "node --check src/extension.js && node --check src/backend.js && node --check src/sessions.js && node --check src/telemetry.js && node --check src/limits.js && node --check src/usage-view.js && node --check src/panel-client.js && node --check src/editor-target.js",
+    "check": "node --check src/extension.js && node --check src/backend.js && node --check src/sessions.js && node --check src/telemetry.js && node --check src/limits.js && node --check src/usage-view.js && node --check src/panel-client.js && node --check src/editor-target.js && node --check src/work-board.js && node --check src/work-board-data.js",
     "package": "vsce package --no-dependencies --githubBranch main",
     "vscode:prepublish": "npm run check && npm test"
   },
@@ -61,12 +61,6 @@
         "category": "codex-companion"
       },
       {
-        "command": "codexCompanion.openBeside",
-        "title": "Open to the Side",
-        "category": "codex-companion",
-        "icon": "$(split-horizontal)"
-      },
-      {
         "command": "codexCompanion.restore",
         "title": "Restore Previous Tabs",
         "category": "codex-companion",
@@ -89,6 +83,12 @@
         "title": "Restore Archived Conversation",
         "category": "codex-companion",
         "icon": "$(discard)"
+      },
+      {
+        "command": "codexCompanion.refreshBoard",
+        "title": "更新",
+        "category": "Codex 作業ボード",
+        "icon": "$(refresh)"
       }
     ],
     "views": {
@@ -104,33 +104,38 @@
       "view/title": [
         {
           "command": "codexCompanion.new",
-          "when": "view == codexCompanion.sessions",
+          "when": "view == codexCompanion.sessions && !codexCompanion.boardActive",
           "group": "navigation@1"
         },
         {
           "command": "codexCompanion.equalizeWidths",
-          "when": "view == codexCompanion.sessions",
+          "when": "view == codexCompanion.sessions && !codexCompanion.boardActive",
           "group": "navigation@2"
         },
         {
           "command": "codexCompanion.search",
-          "when": "view == codexCompanion.sessions",
+          "when": "view == codexCompanion.sessions && !codexCompanion.boardActive",
           "group": "navigation@3"
         },
         {
           "command": "codexCompanion.refresh",
-          "when": "view == codexCompanion.sessions",
+          "when": "view == codexCompanion.sessions && !codexCompanion.boardActive",
           "group": "navigation@4"
         },
         {
           "command": "codexCompanion.restore",
-          "when": "view == codexCompanion.sessions",
+          "when": "view == codexCompanion.sessions && !codexCompanion.boardActive",
           "group": "actions"
         },
         {
           "command": "codexCompanion.unarchive",
-          "when": "view == codexCompanion.sessions",
+          "when": "view == codexCompanion.sessions && !codexCompanion.boardActive",
           "group": "actions"
+        },
+        {
+          "command": "codexCompanion.refreshBoard",
+          "when": "view == codexCompanion.sessions && codexCompanion.boardActive",
+          "group": "navigation"
         }
       ],
       "editor/title": [
@@ -148,10 +153,6 @@
       "commandPalette": [
         {
           "command": "codexCompanion.open",
-          "when": "false"
-        },
-        {
-          "command": "codexCompanion.openBeside",
           "when": "false"
         },
         {
