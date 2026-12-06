@@ -27,6 +27,22 @@ test('setup copies a localized prompt pointing to the bundled skill before confi
     assert.match(prompt, language === 'ja' ? /上書き前に確認/ : /ask before replacing/);
     assert.match(notice, /Paste it into a Codex chat/);
   }
+  const prompts = require('../src/skill-setup-prompts.json');
+  const alternateRoot = '/remote home/Another User/$&/extensions/rmsc.codex-companion-1.2.3';
+  const remote = { asAbsolutePath: relative => path.posix.join(alternateRoot, ...relative.split(path.sep)) };
+  for (const [language, key] of [...Object.keys(prompts).map(key => [key, key]),
+    ['ja-JP', 'ja'], ['es-MX', 'es'], ['pt-BR', 'pt'], ['zh-CN', 'zh-Hans'],
+    ['zh-TW', 'zh-Hant'], ['zh-HK', 'zh-Hant'], ['sv-SE', 'en'], ['', 'en']]) {
+    vscode.env.language = language;
+    await copySkillSetupPrompt(remote);
+    const [prompt] = events.splice(0);
+    const source = alternateRoot + '/docs/codex-work-board/SKILL.md';
+    assert.equal(prompt.split('\n')[1], source);
+    assert.equal(prompt, prompts[key].replace('{source}', () => source));
+    for (const term of ['CODEX_HOME', '~/.codex', 'skills/codex-work-board/SKILL.md', 'AGENTS.md', '$codex-work-board']) {
+      assert.ok(prompt.includes(term), language + ' missing ' + term);
+    }
+  }
   vscode.env.clipboard.writeText = async () => { throw new Error('Clipboard unavailable'); };
   await assert.rejects(copySkillSetupPrompt(context), /Clipboard unavailable/);
   assert.deepEqual(events, []);

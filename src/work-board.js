@@ -5,22 +5,24 @@ const { createHash } = require('node:crypto');
 const { readBoard, columnsSetting } = require('./work-board-data');
 
 const workspaceSessions = '.codex-companion/sessions';
+const setupPrompts = require('./skill-setup-prompts.json');
 const storageSetting = 'codexCompanion.workBoard.storageDirectory';
+
+function setupPromptFor(language) {
+  try {
+    const locale = new Intl.Locale(language);
+    const key = locale.language === 'zh' ? 'zh-' + locale.maximize().script : locale.language;
+    return setupPrompts[key] ?? setupPrompts.en;
+  } catch (error) {
+    if (!(error instanceof RangeError || error instanceof TypeError)) throw error;
+    return setupPrompts.en;
+  }
+}
 
 async function copySkillSetupPrompt(context) {
   const source = context.asAbsolutePath(path.join('docs', 'codex-work-board', 'SKILL.md'));
-  const prompt = vscode.env.language.startsWith('ja') ? [
-    'Codex Companion の作業ボードを使いたいので、次の同梱スキルを確認し、Codex のユーザー用スキルとしてインストールしてください。',
-    source,
-    '保存先は CODEX_HOME（未設定なら ~/.codex）の skills/codex-work-board/SKILL.md です。同じ内容が導入済みならその旨を教えてください。既存の内容が違えば、上書き前に確認してください。',
-    '今回はスキルの導入だけです。プロジェクトのファイルや AGENTS.md は変更せず、最後に $codex-work-board の使い方を一例教えてください。'
-  ] : [
-    'Please review the bundled Codex Companion Work Board skill below and install it as a Codex user skill.',
-    source,
-    'Use skills/codex-work-board/SKILL.md under CODEX_HOME (default ~/.codex). If the same skill is already installed, tell me. If an existing copy differs, ask before replacing it.',
-    'Only install the skill. Leave project files and AGENTS.md alone, then give me one example of using $codex-work-board.'
-  ];
-  await vscode.env.clipboard.writeText(prompt.join('\n'));
+  const prompt = setupPromptFor(vscode.env.language).replace('{source}', () => source);
+  await vscode.env.clipboard.writeText(prompt);
   vscode.window.showInformationMessage('Setup prompt copied. Paste it into a Codex chat on this machine and send it to install the user skill.');
 }
 

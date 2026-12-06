@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.2
+
+- Match the skill setup prompt to the VS Code display language, with English as the fallback.
+
 ## 0.11.1
 
 - Copy a user skill setup prompt from the empty Work Board or the Command Palette and send it to Codex.
