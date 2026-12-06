@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.10.0
+
+- View conversations and the Work Board in one panel. Board headings follow conversation renames.
+- Configure board columns in VS Code settings and open their JSON definition from the Work Board.
+- Open the first conversation in the current editor group when the window has no tabs. Subsequent conversations open in a new split on the far right.
+
 ## 0.9.0
 
 - Name a conversation before opening it and return to it before sending a message.
