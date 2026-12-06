@@ -23,24 +23,41 @@
     history: ['unknown-activity', '◷'],
     question: ['unknown', '?']
   };
-  function closeActions(except) {
+  const actionButtons = [
+    ['togglePin', 'pin', 'Pin'],
+    ['rename', 'edit', 'Rename'],
+    ['archivePrompt', 'archive', 'Archive']
+  ].map(([action, icon, label]) => `<button data-action="${action}" aria-label="${label}">
+    <span class="codicon codicon-${icon}" aria-hidden="true"></span>
+    <span class="action-label" aria-hidden="true">${label}</span>
+  </button>`).join('\n');
+  function closeActions() {
     for (const row of rows.values()) {
-      if (row === except) continue;
-      row.querySelector('.actions').hidden = true;
       row.querySelector('.confirmation').hidden = true;
       row.querySelector('[data-action="menu"]').setAttribute('aria-expanded', 'false');
     }
+  }
+  function focusActions(row) {
+    if (!row) return;
+    const menu = row.querySelector('[data-action="menu"]');
+    (menu.offsetWidth ? menu : row.querySelector('[data-action="archivePrompt"]')).focus();
   }
   function makeRow(id) {
     const row = document.createElement('div');
     row.className = 'session';
     row.dataset.id = id;
     row.innerHTML = `<div class="session-main">
-      <button class="open" data-action="open"><span class="state" aria-hidden="true"></span><span class="pin" aria-hidden="true" hidden>◆</span><span class="title"></span><span class="context"></span></button>
-      <button class="icon-button" data-action="menu" aria-label="Conversation actions" aria-expanded="false">⋯</button>
+      <button class="open" data-action="open">
+        <span class="state" aria-hidden="true"></span><span class="title"></span>
+        <span class="pin codicon codicon-pinned" aria-hidden="true" hidden></span><span class="context"></span>
+      </button>
+      <button class="action-toggle" data-action="menu" aria-label="Conversation actions" aria-expanded="false">
+        <span class="codicon codicon-ellipsis" aria-hidden="true"></span>
+      </button>
+      <div class="actions">${actionButtons}</div>
       </div>
-      <div class="actions" hidden><button data-action="togglePin">Pin</button><button data-action="openBeside">Open to Side</button><button data-action="rename">Rename</button><button data-action="archivePrompt">Archive</button></div>
       <div class="confirmation" hidden><span>Archive?</span><button class="confirm" data-action="archive">Confirm</button><button data-action="cancel">Cancel</button></div>`;
+    for (const label of row.querySelectorAll('.action-label')) label.parentElement.title = label.textContent;
     return row;
   }
   window.addEventListener('message', event => {
@@ -64,7 +81,11 @@
       row.querySelector('.title').textContent = session.title;
       row.querySelector('.context').textContent = session.description;
       row.querySelector('.pin').hidden = !session.pinned;
-      row.querySelector('[data-action="togglePin"]').textContent = session.pinned ? 'Unpin' : 'Pin';
+      const pin = row.querySelector('[data-action="togglePin"]');
+      pin.title = session.pinned ? 'Unpin' : 'Pin';
+      pin.setAttribute('aria-label', pin.title);
+      pin.querySelector('.action-label').textContent = pin.title;
+      pin.classList.toggle('is-pinned', session.pinned);
       row.querySelector('.open').setAttribute('aria-label',
         `${session.pinned ? 'Pinned, ' : ''}${session.title}, ${session.stateLabel}, ${session.description}`);
       row.querySelector('[data-action="menu"]').setAttribute('aria-label', `Actions for ${session.title}`);
@@ -80,30 +101,27 @@
   });
   document.addEventListener('click', event => {
     const button = event.target.closest('button[data-action]');
-    if (!button) { closeActions(); return; }
+    if (!button || button.disabled) { closeActions(); return; }
     const action = button.dataset.action;
     const row = button.closest('.session');
     if (action === 'menu') {
-      const menu = row.querySelector('.actions');
-      const opening = menu.hidden;
+      const opening = button.getAttribute('aria-expanded') === 'false';
       closeActions();
-      menu.hidden = !opening;
       button.setAttribute('aria-expanded', String(opening));
       return;
     }
+    closeActions();
     if (action === 'archivePrompt') {
-      row.querySelector('.actions').hidden = true;
       row.querySelector('.confirmation').hidden = false;
       row.querySelector('[data-action="archive"]').focus();
       return;
     }
-    closeActions();
-    if (action === 'cancel') { row.querySelector('[data-action="menu"]').focus(); return; }
+    if (action === 'cancel') { focusActions(row); return; }
     if (action === 'open') {
       selectedId = row.dataset.id;
       for (const [id, item] of rows) item.classList.toggle('selected', id === selectedId);
     }
-    if (row && action !== 'open') row.querySelector('[data-action="menu"]').focus();
+    if (row && action !== 'open' && !button.offsetWidth) focusActions(row);
     vscode.postMessage({ action, id: row?.dataset.id });
   });
   document.addEventListener('keydown', event => {
@@ -116,9 +134,9 @@
       return;
     }
     if (event.key === 'Escape') {
-      const row = document.activeElement.closest('.session');
+      const focused = document.activeElement;
       closeActions();
-      row?.querySelector('[data-action="menu"]').focus();
+      if (!focused.offsetWidth) focusActions(focused.closest('.session'));
     }
   });
   vscode.postMessage({ action: 'ready' });

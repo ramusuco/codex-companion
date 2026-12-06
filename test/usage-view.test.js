@@ -74,6 +74,9 @@ test('webview only dispatches allowed actions for currently listed conversations
   const calls = [];
   const provider = new UsageView(() => state, () => {}, (...args) => calls.push(args));
   await provider.handleAction({ action: 'rename', id: row.id, title: 'forged' });
+  await provider.handleAction({ action: 'resumeConversation', id: row.id });
+  await provider.handleAction({ action: 'promote', id: row.id });
+  await provider.handleAction({ action: 'openBeside', id: row.id });
   await provider.handleAction({ action: 'archive', id: row.id });
   await provider.handleAction({ action: 'refreshLimits' });
   await provider.handleAction({ action: 'executeCommand', id: row.id });

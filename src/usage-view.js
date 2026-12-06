@@ -3,6 +3,7 @@ const { describeWindow } = require('./limits');
 const { describeTelemetry } = require('./telemetry');
 const { readFileSync } = require('node:fs');
 const path = require('node:path');
+const codiconFont = readFileSync(path.join(__dirname, 'media', 'codicon.ttf')).toString('base64');
 
 function escapeHtml(value) {
   return String(value).replace(/[&<>"']/g, char => ({
@@ -38,8 +39,15 @@ function renderAllowance({ limits, error, refreshing }, now = Date.now()) {
 function renderUsage(state, nonce, now = Date.now()) {
   return `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; style-src-attr 'unsafe-inline';">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; style-src-attr 'unsafe-inline'; font-src data:;">
     <style nonce="${nonce}">
+    @font-face { font-family:Codicon; src:url(data:font/ttf;base64,${codiconFont}) format('truetype'); }
+    .codicon { display:inline-block; font:normal 16px/1 Codicon; }
+    .codicon-pin::before { content:'\\eb2b'; }
+    .codicon-pinned::before, .is-pinned .codicon-pin::before { content:'\\eba0'; }
+    .codicon-edit::before { content:'\\ea73'; }
+    .codicon-archive::before { content:'\\ea98'; }
+    .codicon-ellipsis::before { content:'\\ea7c'; }
     :root { color-scheme: light dark; }
     html, body { height:100%; }
     body { margin:0; display:flex; flex-direction:column; overflow:hidden; color:var(--vscode-foreground); background:var(--vscode-sideBar-background); font:var(--vscode-font-size,13px) var(--vscode-font-family, sans-serif); }
@@ -50,16 +58,17 @@ function renderUsage(state, nonce, now = Date.now()) {
     .search-box { padding:4px 12px 8px; flex:none; }
     #search { box-sizing:border-box; width:100%; padding:5px 7px; color:var(--vscode-input-foreground); background:var(--vscode-input-background); border:1px solid var(--vscode-input-border, transparent); font:inherit; }
     #search:focus { outline:1px solid var(--vscode-focusBorder); }
-    .pin { color:var(--vscode-descriptionForeground); font-size:11px; flex-shrink:0; }
-    #sessions { flex:1; min-height:0; overflow:auto; padding:0 6px 8px; }
+    .pin { color:var(--vscode-descriptionForeground); font-size:13px; flex-shrink:0; }
+    #sessions { flex:1; min-height:0; overflow:auto; scrollbar-gutter:stable; padding:0 6px 8px; }
     button { font:inherit; color:inherit; background:transparent; border:0; cursor:pointer; }
     button:focus-visible { outline:1px solid var(--vscode-focusBorder); outline-offset:-1px; }
     button:hover { background:var(--vscode-toolbar-hoverBackground); }
-    .icon-button { padding:3px 6px; border-radius:4px; }
     .session { border-radius:4px; }
+    .session:not(.selected):hover { background:var(--vscode-list-hoverBackground); }
     .session.selected { background:var(--vscode-list-inactiveSelectionBackground); }
-    .session-main { display:flex; align-items:center; min-width:0; }
-    .open { display:flex; align-items:center; gap:7px; min-width:0; flex:1; text-align:left; padding:5px 6px; }
+    .session-main { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; }
+    .open { display:flex; align-items:center; gap:7px; min-width:0; overflow:hidden; text-align:left; padding:5px 6px; }
+    .open:hover { background:transparent; }
     .title { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
     .context { color:var(--vscode-descriptionForeground); opacity:.8; font-size:11px; white-space:nowrap; flex-shrink:0; }
     .state { width:14px; height:14px; flex-shrink:0; display:inline-flex; align-items:center; justify-content:center; }
@@ -70,10 +79,26 @@ function renderUsage(state, nonce, now = Date.now()) {
     .state.unknown { color:var(--vscode-disabledForeground); }
     @keyframes spin { to { transform:rotate(360deg); } }
     @media (prefers-reduced-motion:reduce) { .state.responding::before { animation:none; } }
-    .actions, .confirmation { padding:3px 6px 6px 27px; display:flex; flex-wrap:wrap; align-items:center; gap:4px; }
-    .actions button, .confirmation button { padding:3px 7px; border-radius:4px; font-size:11px; }
+    .actions { display:flex; gap:2px; }
+    .actions button, .action-toggle {
+      display:inline-flex; align-items:center; justify-content:center;
+      width:28px; height:28px; padding:0; border-radius:4px;
+      color:var(--vscode-icon-foreground,var(--vscode-foreground));
+    }
+    .actions button.is-pinned { color:var(--vscode-textLink-foreground); }
+    .action-toggle, .action-label { display:none; }
+    .confirmation { display:flex; flex-wrap:wrap; justify-content:flex-end; align-items:center; gap:4px; padding:3px 0 6px; }
+    .confirmation button { padding:3px 7px; border-radius:4px; font-size:11px; }
     .confirm { color:var(--vscode-errorForeground); background:color-mix(in srgb, var(--vscode-errorForeground) 15%, transparent); }
     [hidden] { display:none !important; }
+    @media (width < 600px) {
+      .action-toggle { display:inline-flex; }
+      .action-label { display:inline; }
+      .actions { grid-column:1 / -1; flex-wrap:wrap; gap:4px; padding:3px 6px 6px 27px; }
+      .actions button { width:auto; gap:5px; padding:0 7px; font-size:11px; }
+      .action-toggle[aria-expanded="false"] + .actions { display:none; }
+      .confirmation { justify-content:flex-start; padding-inline-start:27px; }
+    }
     .eyebrow { color:var(--vscode-descriptionForeground); font-size:11px; letter-spacing:.08em; text-transform:uppercase; margin:0 0 12px; }
     .card + .card { margin-top:14px; padding-top:14px; border-top:1px solid var(--vscode-widget-border, #8884); }
     .label { font-weight:600; overflow-wrap:anywhere; }
@@ -101,7 +126,7 @@ function renderUsage(state, nonce, now = Date.now()) {
 }
 
 const GLOBAL_ACTIONS = new Set(['new', 'refreshLimits']);
-const SESSION_ACTIONS = new Set(['open', 'openBeside', 'rename', 'archive', 'togglePin']);
+const SESSION_ACTIONS = new Set(['open', 'rename', 'archive', 'togglePin']);
 
 class UsageView {
   constructor(getState, onVisible, onAction = () => {}, onError = () => {}) {
@@ -143,7 +168,8 @@ class UsageView {
     if (!this.view) return;
     const state = this.getState();
     const sessions = (state.sessions || []).map(row => ({
-      id: row.id, title: row.title || 'Untitled conversation', pinned: Boolean(row.pinned), ...describeTelemetry(row.telemetry)
+      id: row.id, title: row.title || 'Untitled conversation', pinned: Boolean(row.pinned),
+      ...describeTelemetry(row.telemetry)
     })).sort((a, b) => Number(b.pinned) - Number(a.pinned));
     Promise.resolve(this.view.webview.postMessage({
       type: 'update', allowance: renderAllowance(state), sessions
