@@ -16,7 +16,7 @@ npm test
 npm run package
 ```
 
-Output: `codex-companion-0.11.2.vsix`.
+Output: `codex-companion-0.11.3.vsix`.
 The `files` allowlist includes only runtime JavaScript, package metadata,
 README, changelog, and license. Tests, development tools, credentials and
 local Codex conversations are not included.

@@ -25,6 +25,10 @@ test('setup copies a localized prompt pointing to the bundled skill before confi
     assert.match(await fs.readFile(source, 'utf8'), /^---\r?\nname: codex-work-board/);
     assert.match(prompt, /skills\/codex-work-board\/SKILL\.md/);
     assert.match(prompt, language === 'ja' ? /上書き前に確認/ : /ask before replacing/);
+    assert.match(prompt, language === 'ja'
+      ? /手動で使う.*このプロジェクト.*全プロジェクト.*返答を待って/
+      : /manual use.*this project.*all projects\. Wait for my answer/);
+    assert.match(prompt, language === 'ja' ? /手動なら設定ファイルを変更せず/ : /For manual use, leave configuration untouched/);
     assert.match(notice, /Paste it into a Codex chat/);
   }
   const prompts = require('../src/skill-setup-prompts.json');
@@ -39,7 +43,7 @@ test('setup copies a localized prompt pointing to the bundled skill before confi
     const source = alternateRoot + '/docs/codex-work-board/SKILL.md';
     assert.equal(prompt.split('\n')[1], source);
     assert.equal(prompt, prompts[key].replace('{source}', () => source));
-    for (const term of ['CODEX_HOME', '~/.codex', 'skills/codex-work-board/SKILL.md', 'AGENTS.md', '$codex-work-board']) {
+    for (const term of ['skills/codex-work-board/SKILL.md', 'CODEX_HOME/AGENTS.md', '~/.codex/AGENTS.md', '$codex-work-board']) {
       assert.ok(prompt.includes(term), language + ' missing ' + term);
     }
   }

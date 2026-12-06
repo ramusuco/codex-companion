@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.3
+
+- The skill setup prompt asks whether to use the Work Board manually, in the current project, or across projects before configuring automatic use.
+
 ## 0.11.2
 
 - Match the skill setup prompt to the VS Code display language, with English as the fallback.

@@ -55,7 +55,8 @@ To carry forward an older session's `columns.json`, copy each key into `name` an
 
 1. Open **Work Board** and click **Copy Skill Setup Prompt** on the empty board. You can also run **codex-companion: Copy Work Board Skill Setup Prompt** from the Command Palette at any time.
 2. Paste the prompt into a Codex chat in the same environment, review it, and send it. Codex can then install the bundled skill for your user. The prompt uses your VS Code display language when a translation is available and English otherwise. It includes the path from your installed extension and asks before replacing a different copy.
-3. Start a new Codex chat and mention `$codex-work-board` with your first development task.
+3. Answer Codex's setup question, even if the skill is already installed. Choose **Manual** to invoke `$codex-work-board` yourself, **This project** for the original workspace's `AGENTS.md`, or **All projects** for the `AGENTS.md` in your Codex home. Codex waits for your answer before editing instructions.
+4. Start a new chat for your next development task. Automatic use covers implementation, fixes, tests, and resuming that work. Chat, advice, and research alone continue as usual.
 
 #### Manual installation and automatic use
 
@@ -64,11 +65,11 @@ Choose one installation scope for this project-provided skill. Copy the contents
 - **User** — Save it as `~/.codex/skills/codex-work-board/SKILL.md` on the machine running Codex. If you set `CODEX_HOME`, use `$CODEX_HOME/skills/codex-work-board/SKILL.md`. This makes the skill available across projects. Codex also documents `~/.agents/skills/` as a user skill location. [Codex skill locations](https://learn.chatgpt.com/docs/build-skills#where-to-save-skills)
 - **Workspace** — Save it as `.agents/skills/codex-work-board/SKILL.md` in the workspace folder. For related repositories, use their shared project folder.
 
-Mention `$codex-work-board` to use it on demand. For automatic use, add the following rule to your personal `~/.codex/AGENTS.md` (or `$CODEX_HOME/AGENTS.md`) or to the workspace's `AGENTS.md`.
+If configuring this by hand, mention `$codex-work-board` on demand or add this rule to the chosen personal or workspace `AGENTS.md`.
 
 ```markdown
-Use $codex-work-board when implementing, fixing, or resuming development work.
-Answer casual conversation and advice requests normally.
+Use $codex-work-board when starting or resuming implementation, fixes, or tests.
+Answer casual conversation, advice, and research-only requests normally.
 ```
 
 Ask Codex to do the work in your usual conversation. It identifies the repositories, records tasks, and creates their Git worktrees. To resume, ask Codex to continue in the same conversation.
