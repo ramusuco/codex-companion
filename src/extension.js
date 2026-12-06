@@ -8,7 +8,7 @@ const fs = require('node:fs');
 const { TelemetryReader } = require('./telemetry');
 const { parseLimits } = require('./limits');
 const { UsageView } = require('./usage-view');
-const { readWorkspaceBoard, watchBoard, configureBoardColumns } = require('./work-board');
+const { readWorkspaceBoard, watchBoard, configureBoardColumns, copySkillSetupPrompt } = require('./work-board');
 const { createRightmostOpener } = require('./editor-target');
 
 function activate(context) {
@@ -257,6 +257,7 @@ function activate(context) {
     search, refresh: () => Promise.all([refresh(), refreshLimits()]), restore, refreshLimits,
     refreshBoard: () => usageView.refreshBoard(),
     configureBoardColumns,
+    copySkillSetupPrompt: () => copySkillSetupPrompt(context),
     rename: row => manage(() => rename(row)),
     archive: row => manage(() => archive(row)),
     unarchive: () => manage(unarchive)

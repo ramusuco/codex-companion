@@ -53,6 +53,12 @@ To carry forward an older session's `columns.json`, copy each key into `name` an
 
 ### Set up the optional skill
 
+1. Open **Work Board** and click **Copy Skill Setup Prompt** on the empty board. You can also run **codex-companion: Copy Work Board Skill Setup Prompt** from the Command Palette at any time.
+2. Paste the prompt into a Codex chat in the same environment, review it, and send it. Codex can then install the bundled skill for your user. The prompt includes the path from your installed extension and asks before replacing a different copy.
+3. Start a new Codex chat and mention `$codex-work-board` with your first development task.
+
+#### Manual installation and automatic use
+
 Choose one installation scope for this project-provided skill. Copy the contents of **View and copy SKILL.md** below, or use **Extensions: Open Extensions Folder** in the VS Code Command Palette and copy `docs/codex-work-board/SKILL.md` from the installed `rmsc.codex-companion` extension.
 
 - **User** — Save it as `~/.codex/skills/codex-work-board/SKILL.md` on the machine running Codex. If you set `CODEX_HOME`, use `$CODEX_HOME/skills/codex-work-board/SKILL.md`. This makes the skill available across projects. Codex also documents `~/.agents/skills/` as a user skill location. [Codex skill locations](https://learn.chatgpt.com/docs/build-skills#where-to-save-skills)

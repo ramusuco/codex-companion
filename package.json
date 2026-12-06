@@ -2,7 +2,7 @@
   "name": "codex-companion",
   "displayName": "codex-companion",
   "description": "A companion for Codex: conversation tabs, renaming, archiving, and account usage.",
-  "version": "0.11.0",
+  "version": "0.11.1",
   "publisher": "rmsc",
   "engines": {
     "vscode": "^1.96.2"
@@ -89,6 +89,11 @@
         "title": "Refresh Work Board",
         "category": "codex-companion",
         "icon": "$(refresh)"
+      },
+      {
+        "command": "codexCompanion.copySkillSetupPrompt",
+        "title": "Copy Work Board Skill Setup Prompt",
+        "category": "codex-companion"
       },
       {
         "command": "codexCompanion.configureBoardColumns",

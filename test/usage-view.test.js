@@ -90,13 +90,14 @@ test('webview only dispatches allowed actions for currently listed conversations
   await provider.handleAction({ action: 'archive', id: row.id });
   await provider.handleAction({ action: 'refreshLimits' });
   await provider.handleAction({ action: 'configureBoardColumns', id: row.id, path: 'ignored' });
+  await provider.handleAction({ action: 'copySkillSetupPrompt', path: 'ignored' });
   await provider.handleAction({ action: 'executeCommand', id: row.id });
   await provider.handleAction({ action: '__proto__', id: row.id });
   await provider.handleAction({ action: 'archive', id: 'not-in-list' });
   await provider.handleAction(null);
   state = { sessions: [] };
   await provider.handleAction({ action: 'archive', id: row.id });
-  assert.deepEqual(calls, [['rename', row], ['archive', row], ['refreshLimits'], ['configureBoardColumns']]);
+  assert.deepEqual(calls, [['rename', row], ['archive', row], ['refreshLimits'], ['configureBoardColumns'], ['copySkillSetupPrompt']]);
 });
 
 test('the board escapes agent-written labels, directories, definitions and values', () => {
@@ -107,6 +108,8 @@ test('the board escapes agent-written labels, directories, definitions and value
   assert.match(html, /&lt;img/);
   assert.match(html, /codicon-branch/);
   assert.match(renderBoard([]), /No work recorded yet/);
+  assert.match(renderBoard([]), /data-action="copySkillSetupPrompt">Copy Skill Setup Prompt/);
+  assert.doesNotMatch(html, /data-action="copySkillSetupPrompt"/);
 });
 
 test('only the active board receives current disk reads, including after a failed refresh', async () => {

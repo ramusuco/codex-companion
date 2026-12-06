@@ -22,7 +22,8 @@ function renderBoardTask(task) {
 }
 
 function renderBoard(sessions) {
-  if (!sessions.length) return '<p class="board-empty">No work recorded yet. See the extension README to set up the Work Board.</p>';
+  if (!sessions.length) return `<p class="board-empty">No work recorded yet. To install the Work Board skill, paste the setup prompt into a Codex chat.</p>
+    <button type="button" class="skill-setup" data-action="copySkillSetupPrompt">Copy Skill Setup Prompt</button>`;
   return sessions.map(session => `<details class="board-session" data-key="session/${escapeHtml(session.dir)}" open>
     <summary title="${escapeHtml(session.dir)}">${escapeHtml(session.title)}</summary>
     ${session.tasks.length ? session.tasks.map(renderBoardTask).join('') : '<p class="board-empty">No tasks yet.</p>'}
@@ -93,6 +94,8 @@ function renderUsage(state, nonce, now = Date.now()) {
     .board-task dd { white-space:pre-wrap; }
     .board-task .codicon { margin-inline-end:4px; font-size:13px; vertical-align:-2px; }
     .board-empty { margin:6px 0; line-height:1.5; }
+    .skill-setup { padding:4px 8px; border-radius:3px; color:var(--vscode-button-secondaryForeground); background:var(--vscode-button-secondaryBackground); }
+    .skill-setup:hover { background:var(--vscode-button-secondaryHoverBackground); }
     .board-session .board-empty { margin-inline-start:16px; }
     .search-box { padding:10px 12px 8px; flex:none; }
     #search { box-sizing:border-box; width:100%; padding:5px 7px; color:var(--vscode-input-foreground); background:var(--vscode-input-background); border:1px solid var(--vscode-input-border, transparent); font:inherit; }
@@ -174,7 +177,7 @@ function renderUsage(state, nonce, now = Date.now()) {
     </body></html>`;
 }
 
-const GLOBAL_ACTIONS = new Set(['new', 'refreshLimits', 'configureBoardColumns']);
+const GLOBAL_ACTIONS = new Set(['new', 'refreshLimits', 'configureBoardColumns', 'copySkillSetupPrompt']);
 const SESSION_ACTIONS = new Set(['open', 'rename', 'archive', 'togglePin']);
 
 class UsageView {

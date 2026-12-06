@@ -7,6 +7,23 @@ const { readBoard, columnsSetting } = require('./work-board-data');
 const workspaceSessions = '.codex-companion/sessions';
 const storageSetting = 'codexCompanion.workBoard.storageDirectory';
 
+async function copySkillSetupPrompt(context) {
+  const source = context.asAbsolutePath(path.join('docs', 'codex-work-board', 'SKILL.md'));
+  const prompt = vscode.env.language.startsWith('ja') ? [
+    'Codex Companion の作業ボードを使いたいので、次の同梱スキルを確認し、Codex のユーザー用スキルとしてインストールしてください。',
+    source,
+    '保存先は CODEX_HOME（未設定なら ~/.codex）の skills/codex-work-board/SKILL.md です。同じ内容が導入済みならその旨を教えてください。既存の内容が違えば、上書き前に確認してください。',
+    '今回はスキルの導入だけです。プロジェクトのファイルや AGENTS.md は変更せず、最後に $codex-work-board の使い方を一例教えてください。'
+  ] : [
+    'Please review the bundled Codex Companion Work Board skill below and install it as a Codex user skill.',
+    source,
+    'Use skills/codex-work-board/SKILL.md under CODEX_HOME (default ~/.codex). If the same skill is already installed, tell me. If an existing copy differs, ask before replacing it.',
+    'Only install the skill. Leave project files and AGENTS.md alone, then give me one example of using $codex-work-board.'
+  ];
+  await vscode.env.clipboard.writeText(prompt.join('\n'));
+  vscode.window.showInformationMessage('Setup prompt copied. Paste it into a Codex chat on this machine and send it to install the user skill.');
+}
+
 function configuredSessionsRoot(folder, value) {
   if (typeof value !== 'string' || !value.trim()) return path.join(folder, workspaceSessions);
   const base = value.trim().replace(/^~(?=$|[\\/])/, () => os.homedir());
@@ -107,4 +124,4 @@ function watchBoard(context, onChange) {
   return refresh;
 }
 
-module.exports = { readWorkspaceBoard, watchBoard, configureBoardColumns, configuredSessionsRoot };
+module.exports = { readWorkspaceBoard, watchBoard, configureBoardColumns, configuredSessionsRoot, copySkillSetupPrompt };

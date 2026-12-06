@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.1
+
+- Copy a user skill setup prompt from the empty Work Board or the Command Palette and send it to Codex.
+
 ## 0.11.0
 
 - Choose an external directory for board records and worktrees in User Settings. Each workspace folder gets its own board.
