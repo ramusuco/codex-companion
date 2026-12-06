@@ -129,6 +129,7 @@ function activate(context) {
     });
   }
   const openRightmost = createRightmostOpener(
+    () => vscode.window.tabGroups.all.some(group => group.tabs.length > 0),
     command => vscode.commands.executeCommand(command),
     // The official editor permits only one panel per URI. Give each split its own URI.
     route => openRoute(route, vscode.ViewColumn.Active, `codexCompanion=${randomUUID()}`)
