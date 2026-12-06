@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.11.0
+
+- Choose an external directory for board records and worktrees in User Settings. Each workspace folder gets its own board.
+- Bundle the optional Work Board skill and document user-wide installation and invocation.
+
 ## 0.10.0
 
 - View conversations and the Work Board in one panel. Board headings follow conversation renames.

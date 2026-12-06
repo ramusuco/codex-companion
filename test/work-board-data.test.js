@@ -158,17 +158,28 @@ test('column settings apply across sessions, respect folder overrides and refres
   const context = { storageUri: storage, subscriptions: [] };
   const noop = () => ({ dispose() {} });
   let configurationChanged;
+  let storageDirectory = '';
+  const watchedPatterns = new Set();
   const vscode = {
-    RelativePattern: class {},
+    RelativePattern: class {
+      constructor(base, pattern) { this.base = base; this.pattern = pattern; }
+    },
     workspace: {
       workspaceFolders: [shared, other].map(uri => ({ uri })),
       getConfiguration(section, uri) {
         assert.equal(section, undefined);
-        return { get(key) { assert.equal(key, columnsSetting); return folderColumns.get(uri?.fsPath) ?? personal; } };
+        return { get(key) {
+          if (key === 'codexCompanion.workBoard.storageDirectory') return storageDirectory;
+          assert.equal(key, columnsSetting);
+          return folderColumns.get(uri?.fsPath) ?? personal;
+        } };
       },
       onDidChangeWorkspaceFolders: noop,
       onDidChangeConfiguration(listener) { configurationChanged = listener; return noop(); },
-      createFileSystemWatcher: () => ({ onDidChange: noop, onDidCreate: noop, onDidDelete: noop, dispose() {} })
+      createFileSystemWatcher(pattern) {
+        watchedPatterns.add(pattern);
+        return { onDidChange: noop, onDidCreate: noop, onDidDelete: noop, dispose() { watchedPatterns.delete(pattern); } };
+      }
     }
   };
   const Module = require('node:module');
@@ -176,7 +187,7 @@ test('column settings apply across sessions, respect folder overrides and refres
   const stub = t.mock.method(Module, '_load', function (id, ...args) {
     return id === 'vscode' ? vscode : load.call(this, id, ...args);
   });
-  const { readWorkspaceBoard, watchBoard } = require('../src/work-board');
+  const { readWorkspaceBoard, watchBoard, configuredSessionsRoot } = require('../src/work-board');
   stub.mock.restore();
 
   const rows = (board, id) => board.find(session => session.id === id).tasks[0].rows;
@@ -222,6 +233,25 @@ test('column settings apply across sessions, respect folder overrides and refres
   }
   assert.deepEqual(rows(updated, separate), []);
   assert.deepEqual(rows(updated, legacy), rows(before, legacy));
+  storageDirectory = path.join(dir, 'external boards');
+  const externalRoot = configuredSessionsRoot(shared.fsPath, storageDirectory);
+  assert.equal(path.dirname(path.dirname(externalRoot)), storageDirectory);
+  assert.notEqual(externalRoot, configuredSessionsRoot(path.join(dir, 'second', 'shared'), storageDirectory));
+  assert.equal(configuredSessionsRoot(shared.fsPath, '../external boards'), externalRoot);
+  assert.equal(configuredSessionsRoot(shared.fsPath, '~/boards'), configuredSessionsRoot(shared.fsPath, path.join(os.homedir(), 'boards')));
+  const external = await addSession(externalRoot);
+  configurationChanged({ affectsConfiguration: key => key === 'codexCompanion.workBoard.storageDirectory' });
+  t.mock.timers.tick(150);
+  await refreshed;
+  assert.deepEqual(rows(shownBoard, external), rows(updated, first));
+  assert.deepEqual(rows(shownBoard, first), rows(updated, first));
+  assert.ok([...watchedPatterns].some(pattern => pattern.base === path.dirname(externalRoot)));
+  storageDirectory = '';
+  configurationChanged({ affectsConfiguration: key => key === 'codexCompanion.workBoard.storageDirectory' });
+  t.mock.timers.tick(150);
+  await refreshed;
+  assert.ok(!shownBoard.some(session => session.id === external));
+  assert.ok(![...watchedPatterns].some(pattern => pattern.base === path.dirname(externalRoot)));
   vscode.workspace.workspaceFolders = [{ uri: shared }];
   assert.deepEqual(rows(await readWorkspaceBoard(context), legacy), rows(updated, first));
   folderColumns.set(shared.fsPath, []);

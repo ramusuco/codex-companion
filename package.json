@@ -2,7 +2,7 @@
   "name": "codex-companion",
   "displayName": "codex-companion",
   "description": "A companion for Codex: conversation tabs, renaming, archiving, and account usage.",
-  "version": "0.10.0",
+  "version": "0.11.0",
   "publisher": "rmsc",
   "engines": {
     "vscode": "^1.96.2"
@@ -187,6 +187,12 @@
           "maximum": 5000,
           "description": "Maximum number of recent conversations to display."
         },
+        "codexCompanion.workBoard.storageDirectory": {
+          "type": "string",
+          "scope": "resource",
+          "default": "",
+          "description": "Base directory for new Work Board sessions and Git worktrees. Each workspace folder gets a separate subdirectory. Supports absolute paths, workspace-relative paths, and ~/ for the user home. Leave empty to use .codex-companion inside the workspace."
+        },
         "codexCompanion.workBoard.columns": {
           "type": "array",
           "scope": "resource",
@@ -241,6 +247,7 @@
     "virtualWorkspaces": false
   },
   "files": [
+    "docs/codex-work-board/SKILL.md",
     "src/**",
     "README.md",
     "image.png",

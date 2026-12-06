@@ -5,9 +5,20 @@ description: Record tasks, Git worktrees, and progress when starting or resuming
 
 # Codex Work Board
 
-For implementation work, use the workspace folder whose `AGENTS.md` requests this skill. When the user requests the skill directly, use the workspace folder for their task. Answer casual conversation and advice requests normally.
+For implementation work, use the original project workspace folder. A project-level instruction can identify that folder. With a user-level instruction or an explicit skill mention, use the workspace for the request. Answer casual conversation, research and advice requests normally.
 
-Store work for the conversation in `.codex-companion/sessions/<session-id>/`. Read the current conversation's UUID from the `CODEX_THREAD_ID` environment variable (`$env:CODEX_THREAD_ID` in PowerShell). If it is unavailable, confirm the ID for this conversation before writing. On resume, read the records in that same directory. If already inside one of its worktrees, use the original session directory.
+Read the conversation UUID from `CODEX_THREAD_ID` (`$env:CODEX_THREAD_ID` in PowerShell). Confirm the ID if it is unavailable. When already inside a registered worktree, reuse its enclosing session directory.
+
+Resolve `codexCompanion.workBoard.storageDirectory` and `codexCompanion.workBoard.columns` for the original workspace folder. Use the first explicitly defined value from the folder's `.vscode/settings.json`, the active `.code-workspace` settings, remote settings, or the active VS Code user profile's settings, in that order. These files support comments and trailing commas.
+
+- With an empty or unset storage directory, use `<workspace>/.codex-companion/sessions/<session-id>/`.
+- With a custom base, use `<base>/<workspace-key>/sessions/<session-id>/`. Expand a leading `~/` using the extension host's home and resolve relative bases against the original workspace. For the key, take the first 16 lowercase hexadecimal digits of SHA-256 over the UTF-8 absolute workspace folder path in native OS format, lowercased on Windows. To compute it from the original workspace folder, run:
+
+```sh
+node -e "const p=require('node:path').resolve('.'); console.log(require('node:crypto').createHash('sha256').update(process.platform==='win32'?p.toLowerCase():p).digest('hex').slice(0,16))"
+```
+
+Use the selected location for both board records and their Git worktrees. When resuming an existing session from workspace-local storage, continue there. When external storage is inaccessible, report the path and request access before writing.
 
 ## Set up worktrees
 
@@ -23,7 +34,7 @@ Create directories and UTF-8 JSON files as needed. Preserve existing definitions
 Copy a task title supplied by the user verbatim, including mixed-language wording. When writing a title or a free-form progress, test, or merge note, use the language of the user's request for that task unless they specify another. Keep existing titles on resume unless the user asks to rename them. Preserve configured column names, explicitly required status values, and Git identifiers exactly as given.
 
 - Identify the conversation by the session ID in the directory name. The extension retrieves the conversation name from Codex and follows renames. Save task titles in each task's `task.json`.
-- Read the effective `codexCompanion.workBoard.columns` setting for the original workspace folder when starting or resuming. For JSON settings, check that folder's `.vscode/settings.json`, then the `settings` object in the active `.code-workspace` file, then the active remote and user profile settings as applicable. VS Code settings allow comments and trailing commas. Use the first explicitly configured list, including an empty list.
+- Read the effective column setting when starting or resuming, including an explicitly empty list.
 - The built-in columns apply when the setting has no override.
   - `Progress` — Record the current stage of the task and indicate when the requested work is complete.
   - `Test Results` — Record the latest test results, including failures and skipped tests.

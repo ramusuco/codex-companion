@@ -236,19 +236,19 @@ class UsageView {
     if (!this.visible || this.activeTab !== 'board') return;
     const view = this.view;
     const request = ++this.boardRequest;
-    let html, hasSessions = false;
+    let html, loaded = false;
     try {
       const sessions = await this.readBoard();
       html = renderBoard(sessions);
-      hasSessions = sessions.length > 0;
+      loaded = true;
     }
     catch (error) {
       html = `<p class="notice" role="status">Could not load the work board. Select Refresh Work Board to try again.<br>${escapeHtml(error.message || error)}</p>`;
     }
     if (this.view === view && this.visible && this.activeTab === 'board' && request === this.boardRequest) {
       Promise.resolve(view.webview.postMessage({ type: 'board', html })).catch(this.onError);
-      if (hasSessions) {
-        // Reconcile while visible even if the filesystem missed a rename from another Codex client.
+      if (loaded) {
+        // Also pick up a first session if its external directory did not exist when watching began.
         this.boardTimer = setTimeout(() => this.refreshBoard(), 30000);
         this.boardTimer.unref();
       }
